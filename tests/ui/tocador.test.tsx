@@ -82,4 +82,23 @@ describe('useTocadorTrecho', () => {
     expect(db.obterSegmentosAudio).toHaveBeenCalledTimes(2);
     expect(db.obterSegmentosAudio).toHaveBeenLastCalledWith('r2');
   });
+
+  it('ignora carga obsoleta: trocar de reunião durante a carga não toca nem vaza URL', async () => {
+    let resolver!: (v: unknown) => void;
+    db.obterSegmentosAudio.mockImplementationOnce(() => new Promise((r) => { resolver = r; }));
+    const { rerender } = render(<Sonda id="r1" />);
+    const pendente = tocar(10, 20);
+    const antigo = AudioFalso.todos[0];
+    rerender(<Sonda id="r2" />);
+    await waitFor(() => expect(AudioFalso.todos.length).toBe(2));
+    resolver([{ segmento: 0, inicioSeg: 0, blob: blob('velho') }]);
+    await pendente;
+    expect(antigo.play).not.toHaveBeenCalled();
+    expect(AudioFalso.todos[1].play).not.toHaveBeenCalled();
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+    // r2 carrega os próprios segmentos, sem cache do r1
+    await tocar(10, 20);
+    expect(db.obterSegmentosAudio).toHaveBeenLastCalledWith('r2');
+    expect(AudioFalso.todos[1].play).toHaveBeenCalled();
+  });
 });

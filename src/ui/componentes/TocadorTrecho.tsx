@@ -10,6 +10,8 @@ export function useTocadorTrecho(reuniaoId: string) {
   const urls = useRef(new Map<SegAudio, string>());
   const fimAbs = useRef(0);
   const inicioSegAtual = useRef(0);
+  /** Incrementa a cada limpeza do efeito: descarta cargas assíncronas de uma reunião/montagem anterior. */
+  const geracao = useRef(0);
 
   useEffect(() => {
     const a = new Audio();
@@ -19,6 +21,7 @@ export function useTocadorTrecho(reuniaoId: string) {
     });
     return () => {
       a.pause();
+      geracao.current++;
       audio.current = null;
       segmentos.current = null;
       urls.current.forEach((u) => URL.revokeObjectURL(u));
@@ -27,9 +30,15 @@ export function useTocadorTrecho(reuniaoId: string) {
   }, [reuniaoId]);
 
   return async (inicio: number, fim: number): Promise<void> => {
+    const gen = geracao.current;
+    if (!audio.current) return;
+    if (!segmentos.current) {
+      const carregados = (await obterSegmentosAudio(reuniaoId)).slice().sort((x, y) => x.inicioSeg - y.inicioSeg);
+      if (gen !== geracao.current) return; // efeito limpo durante a carga: resultado obsoleto
+      segmentos.current = carregados;
+    }
     const a = audio.current;
-    if (!a) return;
-    segmentos.current ??= (await obterSegmentosAudio(reuniaoId)).slice().sort((x, y) => x.inicioSeg - y.inicioSeg);
+    if (!a || gen !== geracao.current) return;
     const lista = segmentos.current;
     const seg = [...lista].reverse().find((s) => s.inicioSeg <= inicio) ?? lista[0];
     if (!seg) return;
