@@ -1,11 +1,11 @@
 import { obterSegmentosAudio } from '../storage/db';
-import { fetchComRetry, type OpcoesRetry } from './http';
+import { ErroHttp, fetchComRetry, type OpcoesRetry } from './http';
 import type { Config, Falante, Reuniao, Segmento, Transcricao } from '../domain/types';
 
 const URL_GROQ = 'https://api.groq.com/openai/v1/audio/transcriptions';
 const LIMITE_BYTES = 24 * 1024 * 1024;
 
-async function mensagemDeErro(resp: Response): Promise<string> {
+async function erroDaResposta(resp: Response): Promise<ErroHttp> {
   let detalhe = '';
   try {
     const corpo = await resp.json();
@@ -13,7 +13,7 @@ async function mensagemDeErro(resp: Response): Promise<string> {
   } catch {
     /* corpo não é JSON */
   }
-  return `A Groq respondeu com erro ${resp.status}${detalhe ? `: ${detalhe}` : '.'}`;
+  return new ErroHttp('Groq', resp.status, `A Groq respondeu com erro ${resp.status}${detalhe ? `: ${detalhe}` : '.'}`);
 }
 
 /** Transcreve com o Whisper da Groq, uma requisição por segmento de áudio. Sem identificação de falantes. */
@@ -27,17 +27,20 @@ export async function transcreverGroq(
 
   const segmentos: Segmento[] = [];
   for (let i = 0; i < trechos.length; i++) {
-    const { segmento, inicioSeg, blob } = trechos[i];
+    const { segmento, inicioSeg, fimSeg, blob } = trechos[i];
     progresso(`Transcrevendo com a Groq (trecho ${i + 1} de ${trechos.length})…`, (i / trechos.length) * 100);
     const form = new FormData();
     form.append('file', blob, `trecho-${segmento}.webm`);
     form.append('model', cfg.modeloWhisper);
     form.append('language', 'pt');
     form.append('response_format', 'verbose_json');
-    const resp = await fetchComRetry(URL_GROQ, { method: 'POST', headers: { Authorization: `Bearer ${cfg.groqKey}` }, body: form }, opts);
-    if (!resp.ok) throw new Error(await mensagemDeErro(resp));
-    const dados = (await resp.json()) as { segments?: Array<{ start?: number; end?: number; text?: string }> };
-    (dados.segments ?? []).forEach((s, k) => {
+    const resp = await fetchComRetry(URL_GROQ, { method: 'POST', headers: { Authorization: `Bearer ${cfg.groqKey}` }, body: form },
+      { ...opts, provedor: 'Groq' });
+    if (!resp.ok) throw await erroDaResposta(resp);
+    const dados = (await resp.json()) as { text?: string; segments?: Array<{ start?: number; end?: number; text?: string }> };
+    // sem segments (só o texto inteiro): um segmento cobrindo o trecho todo, para não perder a fala
+    const lista = dados.segments?.length ? dados.segments : [{ start: 0, end: fimSeg - inicioSeg, text: dados.text }];
+    lista.forEach((s, k) => {
       const texto = String(s.text ?? '').trim();
       if (!texto) return;
       segmentos.push({

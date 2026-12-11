@@ -68,7 +68,7 @@ describe('Resultado: redação automática', () => {
     db.obterReuniao.mockResolvedValue(conferida());
     ia.redigirAta.mockRejectedValueOnce(new ErroCota()).mockResolvedValueOnce(rasc());
     render(<Resultado id="r1" />);
-    await screen.findByText('O Gemini não respondeu (cota ou conexão).');
+    await screen.findByText('A cota do Gemini acabou ou o limite de requisições foi atingido. Espere alguns minutos e tente de novo.');
     expect(screen.getByText(/Cota do Gemini esgotada/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Usar plano B' }));
     expect(window.location.hash).toBe('#/reuniao/r1/planob');
@@ -224,7 +224,7 @@ describe('Resultado: regenerar e dados da reunião', () => {
     ia.redigirAta.mockRejectedValue(new Error('falhou'));
     render(<Resultado id="r1" />);
     fireEvent.click(await screen.findByRole('button', { name: 'Regenerar ata' }));
-    await screen.findByText(/O Gemini não respondeu/);
+    await screen.findByText(/O Gemini não conseguiu concluir o pedido/);
     expect(screen.getByRole('button', { name: 'Copiar para o SUAP' })).toBeTruthy();
   });
 
@@ -273,7 +273,7 @@ describe('Resultado: editor durante a regeneração', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Regenerar ata' }));
     await waitFor(() => expect(editavel()).toBe('false'));
     falha(new Error('x'));
-    await screen.findByText(/O Gemini não respondeu/);
+    await screen.findByText(/O Gemini não conseguiu concluir o pedido/);
     expect(editavel()).toBe('true');
     db.salvarReuniao.mockClear();
     await new Promise((r) => setTimeout(r, 1300));

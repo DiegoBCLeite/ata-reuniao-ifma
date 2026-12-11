@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { fetchComRetry, ErroCota } from '../../src/ai/http';
+import { fetchComRetry, ErroCota, ErroConexao, ErroHttp, tipoDeErro } from '../../src/ai/http';
 
 const resp = (status: number, headers: Record<string, string> = {}) =>
   new Response(status === 200 ? '{}' : 'x', { status, headers });
@@ -80,5 +80,78 @@ describe('fetchComRetry', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('fetchComRetry - cancelamento, tempo e provedor', () => {
+  it('AbortError do chamador não é repetido', async () => {
+    const c = new AbortController();
+    const fetchMock = vi.fn(async (_u: string, init: RequestInit) => {
+      c.abort();
+      throw init.signal?.reason ?? new DOMException('x', 'AbortError');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const e = await fetchComRetry('http://x', {}, { esperar: async () => {}, sinal: c.signal }).catch((x) => x);
+    expect(e.name).toBe('AbortError');
+    expect(tipoDeErro(e)).toBe('cancelado');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('sinal já cancelado nem chama o fetch', async () => {
+    const { fetchMock } = setup([resp(200)]);
+    const c = new AbortController(); c.abort();
+    await expect(fetchComRetry('http://x', {}, { sinal: c.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('cancelar durante a espera entre tentativas termina na hora', async () => {
+    setup([resp(503), resp(200)]);
+    const c = new AbortController();
+    const esperar = () => { c.abort(); return new Promise<void>(() => {}); }; // espera que nunca acaba
+    await expect(fetchComRetry('http://x', {}, { esperar, sinal: c.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+
+  it('tempo esgotado conta como erro de rede (repete) e no fim vira ErroConexao', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetchMock = vi.fn((_u: string, init: RequestInit) => new Promise<Response>((_res, rej) => {
+        init.signal?.addEventListener('abort', () => rej(init.signal!.reason));
+      }));
+      vi.stubGlobal('fetch', fetchMock);
+      const p = fetchComRetry('http://x', {}, { esperar: async () => {}, timeoutMs: 1000, tentativas: 1, provedor: 'Groq' }).catch((x) => x);
+      await vi.advanceTimersByTimeAsync(2500);
+      const e = await p;
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(e).toBeInstanceOf(ErroConexao);
+      expect(e.message).toContain('Groq');
+      expect(tipoDeErro(e)).toBe('conexao');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Retry-After é limitado a 60 s', async () => {
+    const { esperar } = setup([resp(429, { 'Retry-After': '3600' }), resp(200)]);
+    await fetchComRetry('http://x', {}, { esperar });
+    expect(esperar).toHaveBeenCalledWith(60000);
+  });
+
+  it('mensagens usam o nome do provedor', async () => {
+    let s = setup([resp(429), resp(429)]);
+    await expect(fetchComRetry('http://x', {}, { esperar: s.esperar, tentativas: 1, provedor: 'Groq' }))
+      .rejects.toThrow('Cota da Groq esgotada');
+    s = setup([resp(503), resp(503)]);
+    const e = await fetchComRetry('http://x', {}, { esperar: s.esperar, tentativas: 1, provedor: 'Groq' }).catch((x) => x);
+    expect(e.message).toBe('O servidor da Groq respondeu com erro 503.');
+    expect(e).toBeInstanceOf(ErroHttp);
+  });
+
+  it('tipoDeErro distingue cota, chave e outros', () => {
+    expect(tipoDeErro(new ErroCota('Groq'))).toBe('cota');
+    expect(tipoDeErro(new ErroHttp('Gemini', 403, 'x'))).toBe('chave');
+    expect(tipoDeErro(new ErroHttp('Gemini', 401, 'x'))).toBe('chave');
+    expect(tipoDeErro(new ErroHttp('Gemini', 400, 'x'))).toBe('chave');
+    expect(tipoDeErro(new ErroHttp('Gemini', 503, 'x'))).toBe('outro');
+    expect(tipoDeErro(new Error('x'))).toBe('outro');
   });
 });

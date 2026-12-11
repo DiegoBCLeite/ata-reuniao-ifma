@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
+import { ehCancelamento } from '../ai/http';
 import { transcreverReuniao } from '../ai/transcrever';
 import type { Reuniao, Transcricao } from '../domain/types';
 import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
@@ -9,7 +10,7 @@ import { navegar } from './router';
 type Fase =
   | { tipo: 'carregando' } | { tipo: 'inexistente' } | { tipo: 'semChave' }
   | { tipo: 'rodando'; etapa: string; pct: number }
-  | { tipo: 'erro'; mensagem: string }
+  | { tipo: 'erro'; erro: unknown }
   | { tipo: 'conferir'; reuniao: Reuniao; transcricao: Transcricao };
 
 export function Processamento({ id }: { id: string }) {
@@ -20,6 +21,8 @@ export function Processamento({ id }: { id: string }) {
 
   useEffect(() => {
     let cancelado = false;
+    // sair da tela ou "Tentar de novo" cancela a transcrição em andamento (sem chamadas duplicadas)
+    const controle = new AbortController();
     const mudar = (f: Fase) => { if (!cancelado && vivo.current) setFase(f); };
     void (async () => {
       const r = await obterReuniao(id);
@@ -34,15 +37,25 @@ export function Processamento({ id }: { id: string }) {
           r, cfg,
           (etapa, pct) => mudar({ tipo: 'rodando', etapa, pct }),
           async (parcial) => { atual = { ...atual, transcricaoParcial: parcial }; await salvarReuniao(atual); },
+          controle.signal,
         );
-        const salva: Reuniao = { ...atual, transcricao: t, estado: 'transcrita' };
+        if (cancelado) return;
+        // relê antes de gravar: se a reunião mudou nesse meio-tempo (plano B, outra aba), não sobrescreve
+        const agora = await obterReuniao(id);
+        if (!agora) return mudar({ tipo: 'inexistente' });
+        if (agora.transcricao || agora.estado !== r.estado) {
+          if (agora.transcricao) return mudar({ tipo: 'conferir', reuniao: agora, transcricao: agora.transcricao });
+          return mudar({ tipo: 'erro', erro: new Error('A reunião mudou enquanto a transcrição rodava. Tente de novo.') });
+        }
+        const salva: Reuniao = { ...agora, transcricaoParcial: atual.transcricaoParcial, transcricao: t, estado: 'transcrita' };
         await salvarReuniao(salva);
         mudar({ tipo: 'conferir', reuniao: salva, transcricao: t });
       } catch (e) {
-        mudar({ tipo: 'erro', mensagem: e instanceof Error ? e.message : String(e) });
+        if (cancelado || ehCancelamento(e)) return;
+        mudar({ tipo: 'erro', erro: e });
       }
     })();
-    return () => { cancelado = true; };
+    return () => { cancelado = true; controle.abort(); };
   }, [id, tentativa]);
 
   if (fase.tipo === 'carregando') return <p>Carregando…</p>;
@@ -54,7 +67,7 @@ export function Processamento({ id }: { id: string }) {
     return <ErroIA titulo="Processamento" semChave textoSemChave="Configure a chave do Gemini para transcrever a reunião." aoPlanoB={irPlanoB} />;
   }
   if (fase.tipo === 'erro') {
-    return <ErroIA titulo="Processamento" mensagem={fase.mensagem} aoTentar={() => setTentativa((n) => n + 1)} aoPlanoB={irPlanoB} />;
+    return <ErroIA titulo="Processamento" erro={fase.erro} aoTentar={() => setTentativa((n) => n + 1)} aoPlanoB={irPlanoB} />;
   }
   return (
     <main>

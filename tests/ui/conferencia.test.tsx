@@ -95,7 +95,8 @@ describe('Processamento', () => {
     db.obterReuniao.mockResolvedValue(reuniaoBase());
     ia.transcreverReuniao.mockRejectedValue(new Error('boom'));
     render(<Processamento id="r1" />);
-    expect(await screen.findByText('O Gemini não respondeu (cota ou conexão).')).toBeTruthy();
+    expect(await screen.findByText('O Gemini não conseguiu concluir o pedido.')).toBeTruthy();
+    expect(screen.getByText('boom')).toBeTruthy();
     expect(screen.getByText('Tentar de novo')).toBeTruthy();
     fireEvent.click(screen.getByText('Usar plano B'));
     expect(window.location.hash).toBe('#/reuniao/r1/planob');
@@ -175,5 +176,40 @@ describe('conferencia (nomes e órfãos)', () => {
     expect(r.falantes.map((f) => f.id)).toEqual(['F1', 'F2']);
     r = reatribuirSegmento(r, 's3', 'Ana');
     expect(r.falantes.map((f) => f.id)).toEqual(['F1']);
+  });
+});
+
+describe('Processamento (cancelamento e corrida)', () => {
+  it('sair da tela cancela a transcrição em andamento', async () => {
+    db.obterReuniao.mockResolvedValue(reuniaoBase());
+    let sinal: AbortSignal | undefined;
+    ia.transcreverReuniao.mockImplementation((_r, _c, _p, _s, s?: AbortSignal) => { sinal = s; return new Promise(() => {}); });
+    render(<Processamento id="r1" />);
+    await waitFor(() => expect(sinal).toBeDefined());
+    expect(sinal!.aborted).toBe(false);
+    cleanup();
+    await waitFor(() => expect(sinal!.aborted).toBe(true));
+  });
+
+  it('Tentar de novo cancela a tentativa anterior antes de começar outra', async () => {
+    db.obterReuniao.mockResolvedValue(reuniaoBase());
+    const sinais: AbortSignal[] = [];
+    ia.transcreverReuniao.mockImplementationOnce(async (_r, _c, _p, _s, s?: AbortSignal) => { sinais.push(s!); throw new Error('boom'); })
+      .mockImplementationOnce((_r, _c, _p, _s, s?: AbortSignal) => { sinais.push(s!); return new Promise(() => {}); });
+    render(<Processamento id="r1" />);
+    fireEvent.click(await screen.findByText('Tentar de novo'));
+    await waitFor(() => expect(sinais).toHaveLength(2));
+    expect(sinais[0].aborted).toBe(true);
+    expect(sinais[1].aborted).toBe(false);
+  });
+
+  it('não sobrescreve se a reunião já ganhou transcrição enquanto rodava (ex.: plano B)', async () => {
+    const groq: Transcricao = { ...trans(), origem: 'groq' };
+    db.obterReuniao.mockResolvedValueOnce(reuniaoBase())
+      .mockResolvedValue(reuniaoBase({ transcricao: groq, estado: 'transcrita' }));
+    ia.transcreverReuniao.mockResolvedValue(trans());
+    render(<Processamento id="r1" />);
+    await screen.findByText('Gerar ata');
+    expect(db.salvarReuniao).not.toHaveBeenCalled();
   });
 });

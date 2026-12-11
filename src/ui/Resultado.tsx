@@ -6,7 +6,7 @@ import { copiarParaSuap } from '../export/clipboard';
 import { gerarDocx } from '../export/docx';
 import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
 import { EditorAta, type ManipuladorEditor } from './componentes/EditorAta';
-import { ErroIA } from './componentes/ErroIA';
+import { ErroIA, textoErroIA } from './componentes/ErroIA';
 import { useTocadorTrecho } from './componentes/TocadorTrecho';
 import { DadosReuniao, type AlteracaoDados } from './DadosReuniao';
 import { NaoRegistradasLista } from './NaoRegistradasLista';
@@ -15,7 +15,7 @@ import { CONFIRMA_DESCARTE, htmlParaTexto, moverParaAta, nomeArquivoDocx } from 
 
 type Fase =
   | { tipo: 'carregando' } | { tipo: 'inexistente' } | { tipo: 'semTranscricao' } | { tipo: 'semChave' }
-  | { tipo: 'redigindo' } | { tipo: 'erro'; mensagem: string } | { tipo: 'pronta' };
+  | { tipo: 'redigindo' } | { tipo: 'erro'; erro: unknown } | { tipo: 'pronta' };
 type Aviso = { tipo: 'ok' | 'erro'; texto: string; detalhe?: string };
 
 const mensagemDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -56,7 +56,7 @@ export function Resultado({ id }: { id: string }) {
         setReuniao(salva);
         mudar({ tipo: 'pronta' });
       } catch (e) {
-        mudar({ tipo: 'erro', mensagem: mensagemDe(e) });
+        mudar({ tipo: 'erro', erro: e });
       }
     })();
     return () => { cancelado = true; };
@@ -138,7 +138,7 @@ export function Resultado({ id }: { id: string }) {
       setVersao((v) => v + 1);
     } catch (e) {
       editor.current?.setEditavel(true);
-      setAviso({ tipo: 'erro', texto: 'O Gemini não respondeu (cota ou conexão).', detalhe: mensagemDe(e) });
+      setAviso({ tipo: 'erro', texto: textoErroIA(e), detalhe: mensagemDe(e) });
     } finally {
       regerandoRef.current = false;
       if (vivo.current) setRegerando(false);
@@ -175,7 +175,7 @@ export function Resultado({ id }: { id: string }) {
     return <ErroIA titulo="Resultado" semChave textoSemChave="Configure a chave do Gemini para redigir a ata." aoPlanoB={irPlanoB} />;
   }
   if (fase.tipo === 'erro') {
-    return <ErroIA titulo="Resultado" mensagem={fase.mensagem} aoTentar={() => setTentativa((n) => n + 1)} aoPlanoB={irPlanoB} />;
+    return <ErroIA titulo="Resultado" erro={fase.erro} aoTentar={() => setTentativa((n) => n + 1)} aoPlanoB={irPlanoB} />;
   }
   if (fase.tipo === 'redigindo' || !reuniao?.rascunho) {
     return <main><h1>Resultado</h1><p role="status">Redigindo a ata…</p></main>;

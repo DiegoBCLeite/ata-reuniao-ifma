@@ -81,3 +81,20 @@ describe('transcreverGroq', () => {
     await expect(transcreverGroq(r, cfg, vi.fn())).rejects.toThrow('Não há áudio');
   });
 });
+
+describe('transcreverGroq - revisão final', () => {
+  it('resposta com text mas sem segments vira um segmento do trecho inteiro', async () => {
+    db.obterSegmentosAudio.mockResolvedValue([{ segmento: 1, inicioSeg: 840, fimSeg: 1000, blob: new Blob(['b']) }]);
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ text: ' Tudo certo. ' }), { status: 200 }));
+    const t = await transcreverGroq(r, cfg, vi.fn(), { esperar: sem });
+    expect(t.segmentos).toEqual([{ id: 'g1-0', inicio: 840, fim: 1000, falanteId: '?', texto: 'Tudo certo.' }]);
+  });
+
+  it('erros citam a Groq e a chamada pode ser cancelada', async () => {
+    db.obterSegmentosAudio.mockResolvedValue(tres().slice(0, 1));
+    fetchMock.mockResolvedValue(new Response('x', { status: 429 }));
+    await expect(transcreverGroq(r, cfg, vi.fn(), { esperar: sem })).rejects.toThrow('Cota da Groq');
+    const c = new AbortController(); c.abort();
+    await expect(transcreverGroq(r, cfg, vi.fn(), { esperar: sem, sinal: c.signal })).rejects.toMatchObject({ name: 'AbortError' });
+  });
+});
