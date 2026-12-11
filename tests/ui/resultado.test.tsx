@@ -275,6 +275,9 @@ describe('Resultado: editor durante a regeneração', () => {
     falha(new Error('x'));
     await screen.findByText(/O Gemini não respondeu/);
     expect(editavel()).toBe('true');
+    db.salvarReuniao.mockClear();
+    await new Promise((r) => setTimeout(r, 1300));
+    expect(db.salvarReuniao).not.toHaveBeenCalled();
   });
 
   it('edição pendente antes de Regenerar pede confirmação e, depois, ataHtmlEditada fica indefinida', async () => {

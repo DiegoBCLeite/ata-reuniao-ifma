@@ -60,7 +60,7 @@ export function EditorAta({ html, aoMudar, aoPronto }: {
       editorProps: { attributes: { class: 'editor-ata', 'aria-label': 'Texto da ata', role: 'textbox', 'aria-multiline': 'true' } },
       onUpdate: ({ editor: e }) => salvar.chamar(e.getHTML()),
     });
-    callbacks.current.aoPronto?.({ editor, obterHtml: () => editor.getHTML(), descarregar: () => salvar.descarregar(), cancelar: () => salvar.cancelar(), setEditavel: (v) => editor.setEditable(v) });
+    callbacks.current.aoPronto?.({ editor, obterHtml: () => editor.getHTML(), descarregar: () => salvar.descarregar(), cancelar: () => salvar.cancelar(), setEditavel: (v) => editor.setEditable(v, false) });
     return () => {
       salvar.descarregar();
       editor.destroy();
