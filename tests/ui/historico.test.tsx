@@ -148,3 +148,13 @@ describe('Historico', () => {
     expect(document.querySelector('input[type=file][accept=".json"]')).toBeTruthy();
   });
 });
+
+describe('Historico defensivo', () => {
+  it('registro sem ficha.data/motivo não derruba a página', async () => {
+    mocks.listarReunioes.mockResolvedValue([{ ...rA, id: 'ruim', ficha: {} }, rA]);
+    render(<Historico />);
+    expect(await screen.findByText('Reunião sem motivo')).toBeTruthy();
+    expect(screen.getAllByText('Excluir').length).toBe(2);
+    expect(screen.getByText('—')).toBeTruthy();
+  });
+});

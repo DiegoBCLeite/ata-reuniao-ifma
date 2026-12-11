@@ -1,7 +1,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import type { Config, Grupo, Reuniao } from '../domain/types';
 import {
-  anexarBlocoAudio, listarGrupos, obterConfig, obterReuniao, obterSegmentosAudio,
+  anexarBlocoAudio, excluirAudio, excluirReuniao, listarGrupos, obterConfig, obterReuniao, obterSegmentosAudio,
   salvarConfig, salvarGrupo, salvarReuniao,
 } from '../storage/db';
 
@@ -26,7 +26,7 @@ export async function exportarReuniao(id: string): Promise<Blob> {
   const audioSegmentos: SegmentoExportado[] = segmentos.map((s, i) => ({
     segmento: s.segmento,
     inicioSeg: s.inicioSeg,
-    fimSeg: i + 1 < segmentos.length ? segmentos[i + 1].inicioSeg : reuniao.duracaoSeg,
+    fimSeg: i + 1 < segmentos.length ? segmentos[i + 1].inicioSeg : Math.max(s.inicioSeg, reuniao.duracaoSeg || 0),
   }));
   const arquivos: Record<string, Uint8Array> = {
     'reuniao.json': strToU8(JSON.stringify({ ...reuniao, audioSegmentos })),
@@ -36,6 +36,7 @@ export async function exportarReuniao(id: string): Promise<Blob> {
   return new Blob([zipSync(arquivos, { level: 0 }) as BlobPart], { type: 'application/zip' });
 }
 
+const ESTADOS = ['ficha', 'gravando', 'pausada', 'gravada', 'transcrita', 'conferida', 'redigida'];
 const ehNumero = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
 export async function importarReuniao(zip: Blob): Promise<Reuniao> {
@@ -49,7 +50,14 @@ export async function importarReuniao(zip: Blob): Promise<Reuniao> {
     throw new Error(INVALIDO);
   }
   if (!bruto || typeof bruto !== 'object' || typeof bruto.id !== 'string' || !bruto.id
-    || !bruto.ficha || typeof bruto.ficha !== 'object' || typeof bruto.estado !== 'string') {
+    || !bruto.ficha || typeof bruto.ficha !== 'object' || typeof bruto.estado !== 'string'
+    || !ESTADOS.includes(bruto.estado)) {
+    throw new Error(INVALIDO);
+  }
+  const f = bruto.ficha as Record<string, unknown>;
+  if (typeof f.data !== 'string' || typeof f.motivo !== 'string'
+    || !Array.isArray(f.convocados) || !Array.isArray(f.pauta)
+    || !Array.isArray(bruto.presentes) || !Array.isArray(bruto.ausentes) || !Array.isArray(bruto.marcacoes)) {
     throw new Error(INVALIDO);
   }
   const { audioSegmentos, ...resto } = bruto as Record<string, unknown> & { audioSegmentos?: unknown };
@@ -67,9 +75,15 @@ export async function importarReuniao(zip: Blob): Promise<Reuniao> {
   // Não existe gravador ativo neste aparelho: a gravação interrompida passa a ser processável.
   if (importada.estado === 'gravando' || importada.estado === 'pausada') importada.estado = 'gravada';
 
-  await salvarReuniao(importada);
-  for (let i = 0; i < lista.length; i++) {
-    await anexarBlocoAudio(importada.id, i, blobs[i], lista[i].segmento, lista[i].inicioSeg, lista[i].fimSeg);
+  // Áudio primeiro e a reunião por último: uma falha no meio nunca deixa uma reunião truncada.
+  try {
+    for (let i = 0; i < lista.length; i++) {
+      await anexarBlocoAudio(importada.id, i, blobs[i], lista[i].segmento, lista[i].inicioSeg, lista[i].fimSeg);
+    }
+    await salvarReuniao(importada);
+  } catch (e) {
+    try { await excluirAudio(importada.id); await excluirReuniao(importada.id); } catch { /* melhor esforço */ }
+    throw new Error('Não foi possível importar a reunião (espaço insuficiente ou erro de armazenamento).', { cause: e });
   }
   return importada;
 }

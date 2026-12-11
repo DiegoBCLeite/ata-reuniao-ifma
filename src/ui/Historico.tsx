@@ -13,7 +13,7 @@ const ROTULO: Record<EstadoReuniao, string> = {
 };
 const MB = 1024 * 1024;
 const mb = (bytes: number) => (bytes / MB).toFixed(1).replace('.', ',') + ' MB';
-const dataBR = (iso: string) => iso.split('-').reverse().join('/');
+const dataBR = (iso: unknown) => (typeof iso === 'string' && iso ? iso.split('-').reverse().join('/') : '—');
 
 function rotaDe(r: Reuniao): string {
   if (r.estado === 'gravada' || r.estado === 'transcrita') return `/reuniao/${r.id}/processar`;
@@ -22,9 +22,9 @@ function rotaDe(r: Reuniao): string {
 }
 
 function nomeZip(r: Reuniao): string {
-  let motivo = r.ficha.motivo.replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
+  let motivo = String(r.ficha?.motivo ?? '').replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ').replace(/\s+/g, ' ').trim();
   if (motivo.length > 50) motivo = motivo.slice(0, 50).replace(/\s+\S*$/, '').trim() || motivo.slice(0, 50);
-  return ['reuniao', r.ficha.data, motivo].filter(Boolean).join('-') + '.zip';
+  return ['reuniao', typeof r.ficha?.data === 'string' ? r.ficha.data : '', motivo].filter(Boolean).join('-') + '.zip';
 }
 
 function baixar(blob: Blob, nome: string): void {
@@ -118,9 +118,9 @@ export function Historico() {
         const ativa = !!obterSessao(r.id);
         return (
           <section class="cartao" key={r.id}>
-            <h2>{r.ficha.motivo || 'Reunião sem motivo'}</h2>
+            <h2>{r.ficha?.motivo || 'Reunião sem motivo'}</h2>
             <p>
-              <span>{dataBR(r.ficha.data)}</span> · <span class="selo">{ROTULO[r.estado]}</span> ·{' '}
+              <span>{dataBR(r.ficha?.data)}</span> · <span class="selo">{ROTULO[r.estado] ?? '—'}</span> ·{' '}
               <span>{bytes > 0 ? `Áudio: ${mb(bytes)}` : 'Sem áudio'}</span>
             </p>
             {ativa && <p class="dica">Gravação em andamento: abra a reunião para continuar.</p>}

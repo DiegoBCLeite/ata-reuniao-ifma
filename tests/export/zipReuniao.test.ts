@@ -109,3 +109,47 @@ describe('grupos e configurações', () => {
     await expect(importarGruposEConfig(new Blob(['{{']))).rejects.toThrow('Arquivo de grupos e configurações inválido.');
   });
 });
+
+describe('importação atômica e validação', () => {
+  it('falha no 2º segmento: nenhuma reunião nem áudio ficam', async () => {
+    await prepararComAudio();
+    const zip = await exportarReuniao('r1');
+    const db = await import('../../src/storage/db');
+    const { vi } = await import('vitest');
+    const orig = db.anexarBlocoAudio;
+    let n = 0;
+    const espia = vi.spyOn(await import('../../src/storage/db'), 'anexarBlocoAudio').mockImplementation(async (...a) => {
+      if (++n === 2) throw new Error('quota');
+      return orig(...a);
+    });
+    await expect(importarReuniao(zip)).rejects.toThrow('Não foi possível importar a reunião');
+    espia.mockRestore();
+    const { listarReunioes, temAudio } = db;
+    expect((await listarReunioes()).map((r) => r.id)).toEqual(['r1']);
+    // o id novo não deixou áudio: só os 3 blocos do original existem
+    expect((await obterSegmentosAudio('r1')).length).toBe(2);
+    for (const r of await listarReunioes()) expect(await temAudio(r.id)).toBe(r.id === 'r1');
+  });
+
+  it.each([
+    ['data', (o: any) => { o.ficha.data = 5; }],
+    ['motivo', (o: any) => { o.ficha.motivo = undefined; }],
+    ['estado', (o: any) => { o.estado = 'xyz'; }],
+    ['presentes', (o: any) => { o.presentes = 'a'; }],
+    ['convocados', (o: any) => { delete o.ficha.convocados; }],
+    ['marcacoes', (o: any) => { o.marcacoes = {}; }],
+  ])('campo inválido (%s) é recusado', async (_n, muda) => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const o = JSON.parse(JSON.stringify(reuniaoExemplo));
+    muda(o);
+    const zip = new Blob([zipSync({ 'reuniao.json': strToU8(JSON.stringify(o)) }) as BlobPart]);
+    await expect(importarReuniao(zip)).rejects.toThrow('Arquivo de reunião inválido.');
+  });
+
+  it('fimSeg do último segmento nunca é NaN', async () => {
+    await salvarReuniao({ ...reuniaoExemplo, id: 'z', duracaoSeg: undefined as unknown as number });
+    await anexarBlocoAudio('z', 0, blobDe(10), 0, 0, 30);
+    const arq = unzipSync(await bytes(await exportarReuniao('z')));
+    expect(JSON.parse(strFromU8(arq['reuniao.json'])).audioSegmentos[0].fimSeg).toBe(0);
+  });
+});
