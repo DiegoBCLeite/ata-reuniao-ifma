@@ -12,6 +12,9 @@ export type ManipuladorEditor = {
   obterHtml(): string;
   /** Grava já a edição pendente (se houver), sem esperar o debounce. */
   descarregar(): void;
+  /** Descarta a edição pendente sem gravar. */
+  cancelar(): void;
+  setEditavel(editavel: boolean): void;
 };
 
 const atributo = (nome: string) => ({
@@ -57,7 +60,7 @@ export function EditorAta({ html, aoMudar, aoPronto }: {
       editorProps: { attributes: { class: 'editor-ata', 'aria-label': 'Texto da ata', role: 'textbox', 'aria-multiline': 'true' } },
       onUpdate: ({ editor: e }) => salvar.chamar(e.getHTML()),
     });
-    callbacks.current.aoPronto?.({ editor, obterHtml: () => editor.getHTML(), descarregar: () => salvar.descarregar() });
+    callbacks.current.aoPronto?.({ editor, obterHtml: () => editor.getHTML(), descarregar: () => salvar.descarregar(), cancelar: () => salvar.cancelar(), setEditavel: (v) => editor.setEditable(v) });
     return () => {
       salvar.descarregar();
       editor.destroy();

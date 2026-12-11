@@ -259,3 +259,42 @@ describe('Resultado: regenerar e dados da reunião', () => {
     expect(salva.ausentes.at(-1)).toEqual({ pessoa: { nome: 'Zé', funcao: '' }, motivo: 'Ausente' });
   });
 });
+
+describe('Resultado: editor durante a regeneração', () => {
+  const editavel = () => document.querySelector('.editor-ata')!.getAttribute('contenteditable');
+
+  it('editor fica somente leitura enquanto o Gemini roda e volta a editar se falhar', async () => {
+    db.obterReuniao.mockResolvedValue(pronta());
+    let falha!: (e: Error) => void;
+    ia.redigirAta.mockReturnValue(new Promise((_, rej) => { falha = rej; }));
+    render(<Resultado id="r1" />);
+    await screen.findByRole('button', { name: 'Regenerar ata' });
+    expect(editavel()).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerar ata' }));
+    await waitFor(() => expect(editavel()).toBe('false'));
+    falha(new Error('x'));
+    await screen.findByText(/O Gemini não respondeu/);
+    expect(editavel()).toBe('true');
+  });
+
+  it('edição pendente antes de Regenerar pede confirmação e, depois, ataHtmlEditada fica indefinida', async () => {
+    db.obterReuniao.mockResolvedValue(pronta());
+    const novo = { ...rasc(), discussao: 'Texto novo.' };
+    ia.redigirAta.mockResolvedValue(novo);
+    const conf = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<Resultado id="r1" />);
+    await screen.findByRole('button', { name: 'Regenerar ata' });
+    const ed = document.querySelector('.editor-ata') as HTMLElement;
+    // simula digitação: altera o DOM editável e deixa o ProseMirror observar a mutação
+    ed.querySelector('p')!.append(' DIGITADO');
+    await new Promise((r) => setTimeout(r, 50));
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerar ata' }));
+    expect(conf).toHaveBeenCalledWith(CONFIRMA);
+    await waitFor(() => expect(ia.redigirAta).toHaveBeenCalled());
+    await waitFor(() => expect(ultimaSalva().rascunho).toEqual(novo));
+    await new Promise((r) => setTimeout(r, 1200));
+    expect(ultimaSalva().ataHtmlEditada).toBeUndefined();
+    expect(document.querySelector('.editor-ata')!.innerHTML).toContain('Texto novo.');
+    expect(document.querySelector('.editor-ata')!.innerHTML).not.toContain('DIGITADO');
+  });
+});

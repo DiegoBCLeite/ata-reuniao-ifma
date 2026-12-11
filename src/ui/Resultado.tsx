@@ -126,15 +126,18 @@ export function Resultado({ id }: { id: string }) {
     const r = lerAtual();
     if (!podeDescartar(r)) return;
     regerandoRef.current = true;
+    editor.current?.setEditavel(false);
     setRegerando(true);
     setAviso(undefined);
     try {
       const cfg = await obterConfig();
       const rascunho = await redigirAta(r, cfg);
       const { ataHtmlEditada: _descartada, ...resto } = r;
+      editor.current?.cancelar(); // a limpeza do editor antigo não pode regravar o HTML velho
       aplicar({ ...resto, rascunho, estado: 'redigida' });
       setVersao((v) => v + 1);
     } catch (e) {
+      editor.current?.setEditavel(true);
       setAviso({ tipo: 'erro', texto: 'O Gemini não respondeu (cota ou conexão).', detalhe: mensagemDe(e) });
     } finally {
       regerandoRef.current = false;
