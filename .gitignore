@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.superpowers/
+modelos-de-ata/
+*.local
+.env*
