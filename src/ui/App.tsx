@@ -9,7 +9,6 @@ import { Processamento } from './Processamento';
 import { Resultado } from './Resultado';
 import { useCaminho } from './router';
 
-
 export function App() {
   const caminho = useCaminho();
   const reuniao = caminho.match(/^\/reuniao\/([^/]+)\/(gravar|processar|planob|resultado)$/);
