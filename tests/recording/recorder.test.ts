@@ -2,10 +2,22 @@ import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Gravador } from '../../src/recording/recorder';
 import { listarMicrofones } from '../../src/recording/microfones';
-import { fecharDb, obterAudio, tamanhoAudio } from '../../src/storage/db';
-import { FakeMediaRecorder, instalarMocks, type Ambiente } from './mocks';
+import { fecharDb, obterSegmentosAudio, proximaPosicaoAudio, tamanhoAudio } from '../../src/storage/db';
+import { FakeMediaRecorder, FakeStream, instalarMocks, type Ambiente } from './mocks';
 
 const ID = 'r1';
+const falhas = vi.hoisted(() => ({ restantes: 0 }));
+vi.mock('../../src/storage/db', async (orig) => {
+  const m = await orig<typeof import('../../src/storage/db')>();
+  return {
+    ...m,
+    anexarBlocoAudio: vi.fn(async (...a: Parameters<typeof m.anexarBlocoAudio>) => {
+      if (falhas.restantes > 0) { falhas.restantes--; throw new Error('quota'); }
+      return m.anexarBlocoAudio(...a);
+    }),
+  };
+});
+
 let amb: Ambiente;
 let eventos: string[];
 let niveis: number[];
@@ -13,7 +25,13 @@ let niveis: number[];
 const novo = (extra: Partial<ConstructorParameters<typeof Gravador>[0]> = {}) =>
   new Gravador({ reuniaoId: ID, aoNivel: (n) => niveis.push(n), aoEvento: (e) => eventos.push(e), ...extra });
 const bytes = (n: number) => new Uint8Array(n).fill(7);
-const lerBlob = async (b: Blob | undefined) => new Uint8Array(await b!.arrayBuffer());
+const lerBlob = async (b: Blob) => new Uint8Array(await b.arrayBuffer());
+/** Bytes de todos os segmentos, em ordem (só para testes sem troca de segmento relevante). */
+const todosBytes = async () => {
+  const segs = await obterSegmentosAudio(ID);
+  const partes = await Promise.all(segs.map((x) => lerBlob(x.blob)));
+  return partes.flatMap((p) => Array.from(p));
+};
 const esperar = () => new Promise((r) => setTimeout(r, 20));
 
 beforeEach(async () => {
@@ -23,7 +41,7 @@ beforeEach(async () => {
     rq.onsuccess = () => res(); rq.onerror = () => rej(rq.error);
   });
   amb = instalarMocks();
-  eventos = []; niveis = [];
+  eventos = []; niveis = []; falhas.restantes = 0;
 });
 afterEach(() => { amb.limpar(); vi.restoreAllMocks(); });
 
@@ -63,7 +81,7 @@ describe('Gravador - blocos', () => {
     mr.emitirBloco(bytes(3)); mr.emitirBloco(bytes(5)); mr.emitirBloco(bytes(2));
     await g.encerrar();
     expect(await tamanhoAudio(ID)).toBe(10);
-    expect((await lerBlob(await obterAudio(ID))).length).toBe(10);
+    expect((await todosBytes()).length).toBe(10);
   });
 
   it('ignora blocos vazios', async () => {
@@ -93,7 +111,7 @@ describe('Gravador - blocos', () => {
     mr2.pendente = 0;
     mr2.emitirBloco(new Uint8Array([4]));
     await g.encerrar();
-    expect(Array.from(await lerBlob(await obterAudio(ID)))).toEqual([1, 2, 3, 4]);
+    expect(await todosBytes()).toEqual([1, 2, 3, 4]);
   });
 
   it('pausar descarrega o último bloco e libera o microfone', async () => {
@@ -106,19 +124,22 @@ describe('Gravador - blocos', () => {
     expect(amb.streams[0].track.stop).toHaveBeenCalled();
   });
 
-  it('indiceInicial continua a sequência após recarregar a página', async () => {
+  it('posicaoInicial continua índice, segmento e tempo após recarregar a página', async () => {
     // reunião já tinha 2 blocos (0 e 1) salvos por uma sessão anterior
     const antes = novo();
     await antes.iniciar();
     const m = FakeMediaRecorder.ultima(); m.pendente = 0;
     m.emitirBloco(new Uint8Array([10])); m.emitirBloco(new Uint8Array([11]));
     await antes.encerrar();
-    const depois = novo({ indiceInicial: 2 });
+    const depois = novo({ posicaoInicial: await proximaPosicaoAudio(ID) });
     await depois.iniciar();
     const m2 = FakeMediaRecorder.ultima(); m2.pendente = 0;
     m2.emitirBloco(new Uint8Array([12]));
     await depois.encerrar();
-    expect(Array.from(await lerBlob(await obterAudio(ID)))).toEqual([10, 11, 12]);
+    expect(await todosBytes()).toEqual([10, 11, 12]);
+    const segs = await obterSegmentosAudio(ID);
+    expect(segs.map((x) => x.segmento)).toEqual([0, 1]);
+    expect(depois.duracaoSeg).toBe(0);
   });
 });
 
@@ -266,6 +287,124 @@ describe('Gravador - duração, erros e nível', () => {
     g.pausar();
     expect(fechar).toHaveBeenCalledTimes(1);
     await g.encerrar();
+  });
+});
+
+describe('Gravador - segmentos', () => {
+  it('pausar+retomar grava em segmentos 0 e 1 com inicioSeg correto', async () => {
+    let t = 5_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => t);
+    const g = novo();
+    await g.iniciar();
+    FakeMediaRecorder.ultima().pendente = 0;
+    t += 40_000;
+    FakeMediaRecorder.ultima().emitirBloco(new Uint8Array([1]));
+    t += 5_000;
+    g.pausar();
+    t += 100_000;
+    await g.retomar();
+    FakeMediaRecorder.ultima().pendente = 0;
+    t += 20_000;
+    FakeMediaRecorder.ultima().emitirBloco(new Uint8Array([2]));
+    await g.encerrar();
+    const segs = await obterSegmentosAudio(ID);
+    expect(segs.map((x) => [x.segmento, x.inicioSeg, x.blob.size])).toEqual([[0, 0, 1], [1, 45, 1]]);
+    expect(await proximaPosicaoAudio(ID)).toEqual({ indice: 2, segmento: 2, inicioSeg: 65 });
+  });
+
+  it('duracaoSeg parte de posicaoInicial.inicioSeg', async () => {
+    let t = 1_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => t);
+    const g = novo({ posicaoInicial: { indice: 4, segmento: 3, inicioSeg: 100 } });
+    expect(g.duracaoSeg).toBe(100);
+    await g.iniciar();
+    FakeMediaRecorder.ultima().pendente = 0;
+    t += 10_000;
+    FakeMediaRecorder.ultima().emitirBloco(new Uint8Array([1]));
+    await g.encerrar();
+    expect(await proximaPosicaoAudio(ID)).toEqual({ indice: 5, segmento: 4, inicioSeg: 110 });
+  });
+});
+
+describe('Gravador - falha de gravação de bloco', () => {
+  it('tenta de novo: falha uma vez e o bloco acaba salvo, na ordem', async () => {
+    const g = novo();
+    await g.iniciar();
+    const mr = FakeMediaRecorder.ultima(); mr.pendente = 0;
+    mr.emitirBloco(new Uint8Array([1]));
+    falhas.restantes = 1;
+    mr.emitirBloco(new Uint8Array([2]));
+    mr.emitirBloco(new Uint8Array([3]));
+    await g.encerrar();
+    expect(await todosBytes()).toEqual([1, 2, 3]);
+    expect(eventos).toEqual([]);
+  });
+
+  it('se continuar falhando, encerrar emite erro e rejeita', async () => {
+    const g = novo();
+    await g.iniciar();
+    const mr = FakeMediaRecorder.ultima(); mr.pendente = 0;
+    falhas.restantes = 1000;
+    mr.emitirBloco(new Uint8Array([1]));
+    await expect(g.encerrar()).rejects.toThrow();
+    expect(eventos).toContain('erro');
+  });
+
+  it('bloco pendente é regravado quando o disco volta (próximo bloco)', async () => {
+    const g = novo();
+    await g.iniciar();
+    const mr = FakeMediaRecorder.ultima(); mr.pendente = 0;
+    falhas.restantes = 3; // esgota as 3 tentativas do primeiro bloco
+    mr.emitirBloco(new Uint8Array([1]));
+    await esperar(); await esperar();
+    mr.emitirBloco(new Uint8Array([2]));
+    await g.encerrar();
+    expect(await todosBytes()).toEqual([1, 2]);
+  });
+});
+
+describe('Gravador - concorrência e falhas de abertura', () => {
+  it('retomar duplo cria um único MediaRecorder', async () => {
+    const g = novo();
+    await g.iniciar();
+    g.pausar();
+    const antes = FakeMediaRecorder.instancias.length;
+    await Promise.all([g.retomar(), g.retomar()]);
+    expect(FakeMediaRecorder.instancias.length).toBe(antes + 1);
+    expect(amb.getUserMedia).toHaveBeenCalledTimes(2);
+    await g.encerrar();
+  });
+
+  it('iniciar duplo cria um único MediaRecorder', async () => {
+    const g = novo();
+    await Promise.all([g.iniciar(), g.iniciar()]);
+    expect(FakeMediaRecorder.instancias.length).toBe(1);
+    await g.encerrar();
+  });
+
+  it('encerrar durante iniciar pendente não deixa gravação nem microfone abertos', async () => {
+    let liberar!: () => void;
+    amb.getUserMedia.mockImplementationOnce(() => new Promise((res) => {
+      liberar = () => { const s = new FakeStream(); amb.streams.push(s); res(s); };
+    }));
+    const g = novo();
+    const abrindo = g.iniciar();
+    const encerrando = g.encerrar();
+    liberar();
+    await abrindo.catch(() => {});
+    await encerrando;
+    expect(g.estado).toBe('encerrado');
+    expect(FakeMediaRecorder.instancias.every((r) => r.state === 'inactive')).toBe(true);
+    expect(amb.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('start() lançando solta o microfone e encerrar não trava', async () => {
+    vi.spyOn(FakeMediaRecorder.prototype, 'start').mockImplementationOnce(() => { throw new Error('boom'); });
+    const g = novo();
+    await expect(g.iniciar()).rejects.toThrow('boom');
+    expect(amb.streams[0].track.stop).toHaveBeenCalled();
+    expect(eventos).toEqual(['erro']);
+    await expect(g.encerrar()).resolves.toEqual({ duracaoSeg: 0 });
   });
 });
 

@@ -18,8 +18,8 @@ beforeEach(async () => {
 describe('reunioesInterrompidas', () => {
   it('devolve a reunião gravando com 2 blocos salvos', async () => {
     await salvarReuniao(r('a', 'gravando'));
-    await anexarBlocoAudio('a', 0, new Blob([new Uint8Array(3)]));
-    await anexarBlocoAudio('a', 1, new Blob([new Uint8Array(3)]));
+    await anexarBlocoAudio('a', 0, new Blob([new Uint8Array(3)]), 0, 0, 0);
+    await anexarBlocoAudio('a', 1, new Blob([new Uint8Array(3)]), 0, 0, 0);
     const res = await reunioesInterrompidas();
     expect(res.map((x) => x.id)).toEqual(['a']);
   });
@@ -29,7 +29,7 @@ describe('reunioesInterrompidas', () => {
     await salvarReuniao(r('vazia', 'gravando', 3));
     await salvarReuniao(r('pronta', 'redigida', 4));
     await salvarReuniao(r('ficha', 'ficha', 5));
-    for (const id of ['pausada', 'pronta', 'ficha']) await anexarBlocoAudio(id, 0, new Blob([new Uint8Array(2)]));
+    for (const id of ['pausada', 'pronta', 'ficha']) await anexarBlocoAudio(id, 0, new Blob([new Uint8Array(2)]), 0, 0, 0);
     const res = await reunioesInterrompidas();
     expect(res.map((x) => x.id)).toEqual(['pausada']);
   });

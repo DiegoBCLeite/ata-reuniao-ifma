@@ -9,7 +9,12 @@ export const CONFIG_PADRAO: Config = {
 };
 
 // Guardado como ArrayBuffer (e não Blob) para ser clonável em qualquer implementação de IndexedDB.
-type BlocoAudio = { reuniaoId: string; indice: number; dados: ArrayBuffer };
+// Cada MediaRecorder grava um WebM independente (cabeçalho e timestamps próprios): por isso os blocos
+// pertencem a um segmento, e segmentos nunca devem ser concatenados entre si.
+type BlocoAudio = {
+  reuniaoId: string; indice: number; segmento: number;
+  inicioSegmentoSeg: number; fimSeg: number; dados: ArrayBuffer;
+};
 
 interface AtaDB extends DBSchema {
   reunioes: { key: string; value: Reuniao };
@@ -61,17 +66,50 @@ export async function excluirReuniao(id: string): Promise<void> {
   ]);
 }
 
-export async function anexarBlocoAudio(reuniaoId: string, indice: number, blob: Blob): Promise<void> {
+/** Falha (ConstraintError) se o índice já existe, em vez de sobrescrever áudio. */
+export async function anexarBlocoAudio(
+  reuniaoId: string, indice: number, blob: Blob,
+  segmento: number, inicioSegmentoSeg: number, fimSeg: number,
+): Promise<void> {
   const dados = await blob.arrayBuffer();
-  await (await db()).put('blocosAudio', { reuniaoId, indice, dados });
+  await (await db()).add('blocosAudio', { reuniaoId, indice, segmento, inicioSegmentoSeg, fimSeg, dados });
 }
 async function blocosDe(reuniaoId: string): Promise<BlocoAudio[]> {
   return (await db()).getAll('blocosAudio', faixaDaReuniao(reuniaoId));
 }
-export async function obterAudio(reuniaoId: string): Promise<Blob | undefined> {
+/** Um Blob audio/webm por segmento (blocos em ordem de índice), ordenados por segmento. */
+export async function obterSegmentosAudio(
+  reuniaoId: string,
+): Promise<{ segmento: number; inicioSeg: number; blob: Blob }[]> {
+  const porSegmento = new Map<number, BlocoAudio[]>();
+  for (const b of await blocosDe(reuniaoId)) {
+    const lista = porSegmento.get(b.segmento) ?? [];
+    lista.push(b);
+    porSegmento.set(b.segmento, lista);
+  }
+  return [...porSegmento.entries()]
+    .sort(([x], [y]) => x - y)
+    .map(([segmento, blocos]) => ({
+      segmento,
+      inicioSeg: blocos[0].inicioSegmentoSeg,
+      blob: new Blob(blocos.map((b) => b.dados), { type: 'audio/webm' }),
+    }));
+}
+/** Próximo índice livre, próximo número de segmento e o instante (s) em que ele começaria. */
+export async function proximaPosicaoAudio(
+  reuniaoId: string,
+): Promise<{ indice: number; segmento: number; inicioSeg: number }> {
   const blocos = await blocosDe(reuniaoId);
-  if (blocos.length === 0) return undefined;
-  return new Blob(blocos.map((b) => b.dados), { type: 'audio/webm' });
+  if (blocos.length === 0) return { indice: 0, segmento: 0, inicioSeg: 0 };
+  return {
+    indice: Math.max(...blocos.map((b) => b.indice)) + 1,
+    segmento: Math.max(...blocos.map((b) => b.segmento)) + 1,
+    inicioSeg: Math.max(...blocos.map((b) => b.fimSeg)),
+  };
+}
+/** Verificação barata (sem carregar o áudio). */
+export async function temAudio(reuniaoId: string): Promise<boolean> {
+  return (await (await db()).count('blocosAudio', faixaDaReuniao(reuniaoId))) > 0;
 }
 export async function excluirAudio(reuniaoId: string): Promise<void> {
   await (await db()).delete('blocosAudio', faixaDaReuniao(reuniaoId));

@@ -2,8 +2,8 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   CONFIG_PADRAO, anexarBlocoAudio, excluirAudio, excluirGrupo, excluirReuniao, fecharDb,
-  listarGrupos, listarReunioes, obterAudio, obterConfig, obterReuniao, salvarConfig,
-  salvarGrupo, salvarReuniao, tamanhoAudio,
+  listarGrupos, listarReunioes, obterSegmentosAudio, obterConfig, obterReuniao, salvarConfig,
+  salvarGrupo, salvarReuniao, tamanhoAudio, proximaPosicaoAudio, temAudio,
 } from '../../src/storage/db';
 import type { Ficha, Reuniao } from '../../src/domain/types';
 
@@ -43,35 +43,51 @@ describe('reuniões', () => {
   });
   it('excluirReuniao remove também os blocos', async () => {
     await salvarReuniao(reuniao('a', 1));
-    await anexarBlocoAudio('a', 0, new Blob(['xx']));
+    await anexarBlocoAudio('a', 0, new Blob(['xx']), 0, 0, 0);
     await excluirReuniao('a');
     expect(await obterReuniao('a')).toBeUndefined();
     expect(await tamanhoAudio('a')).toBe(0);
-    expect(await obterAudio('a')).toBeUndefined();
+    expect(await obterSegmentosAudio('a')).toEqual([]);
   });
 });
 
 describe('áudio', () => {
-  it('concatena blocos na ordem, tipo audio/webm', async () => {
-    await anexarBlocoAudio('a', 2, new Blob([new Uint8Array([5, 6])]));
-    await anexarBlocoAudio('a', 0, new Blob([new Uint8Array([1])]));
-    await anexarBlocoAudio('a', 1, new Blob([new Uint8Array([2, 3, 4])]));
-    const audio = await obterAudio('a');
-    expect(audio!.type).toBe('audio/webm');
-    expect(audio!.size).toBe(6);
+  it('concatena blocos do segmento na ordem, tipo audio/webm', async () => {
+    await anexarBlocoAudio('a', 2, new Blob([new Uint8Array([5, 6])]), 0, 0, 90);
+    await anexarBlocoAudio('a', 0, new Blob([new Uint8Array([1])]), 0, 0, 30);
+    await anexarBlocoAudio('a', 1, new Blob([new Uint8Array([2, 3, 4])]), 0, 0, 60);
+    const segs = await obterSegmentosAudio('a');
+    expect(segs).toHaveLength(1);
+    expect(segs[0].blob.type).toBe('audio/webm');
     expect(await tamanhoAudio('a')).toBe(6);
-    expect([...(await lerBlob(audio!))]).toEqual([1, 2, 3, 4, 5, 6]);
+    expect([...(await lerBlob(segs[0].blob))]).toEqual([1, 2, 3, 4, 5, 6]);
+  });
+  it('separa segmentos e calcula a próxima posição', async () => {
+    expect(await proximaPosicaoAudio('a')).toEqual({ indice: 0, segmento: 0, inicioSeg: 0 });
+    expect(await temAudio('a')).toBe(false);
+    await anexarBlocoAudio('a', 0, new Blob([new Uint8Array([1])]), 0, 0, 30);
+    await anexarBlocoAudio('a', 1, new Blob([new Uint8Array([2])]), 0, 0, 45);
+    await anexarBlocoAudio('a', 2, new Blob([new Uint8Array([3])]), 1, 45, 70);
+    const segs = await obterSegmentosAudio('a');
+    expect(segs.map((s) => [s.segmento, s.inicioSeg, s.blob.size])).toEqual([[0, 0, 2], [1, 45, 1]]);
+    expect(await proximaPosicaoAudio('a')).toEqual({ indice: 3, segmento: 2, inicioSeg: 70 });
+    expect(await temAudio('a')).toBe(true);
+  });
+  it('colisão de índice falha em vez de sobrescrever', async () => {
+    await anexarBlocoAudio('a', 0, new Blob(['x']), 0, 0, 1);
+    await expect(anexarBlocoAudio('a', 0, new Blob(['y']), 0, 0, 1)).rejects.toBeDefined();
+    expect(await tamanhoAudio('a')).toBe(1);
   });
   it('não mistura blocos de reuniões diferentes', async () => {
-    await anexarBlocoAudio('a', 0, new Blob(['aa']));
-    await anexarBlocoAudio('b', 0, new Blob(['bbbb']));
+    await anexarBlocoAudio('a', 0, new Blob(['aa']), 0, 0, 0);
+    await anexarBlocoAudio('b', 0, new Blob(['bbbb']), 0, 0, 0);
     expect(await tamanhoAudio('a')).toBe(2);
   });
   it('excluirAudio mantém a reunião', async () => {
     await salvarReuniao(reuniao('a', 1));
-    await anexarBlocoAudio('a', 0, new Blob(['xx']));
+    await anexarBlocoAudio('a', 0, new Blob(['xx']), 0, 0, 0);
     await excluirAudio('a');
-    expect(await obterAudio('a')).toBeUndefined();
+    expect(await obterSegmentosAudio('a')).toEqual([]);
     expect(await tamanhoAudio('a')).toBe(0);
     expect(await obterReuniao('a')).toBeDefined();
   });
