@@ -9,7 +9,7 @@ describe('montarAtaHtml', () => {
   it('traz cabeçalho, modalidade e pauta em romanos', () => {
     const h = html();
     expect(h).toContain('CAMPUS SÃO JOÃO DOS PATOS');
-    expect(h).toContain('Departamento de Ensino - DE-SJP');
+    expect(h).toContain('Departamento de Ensino - Campus São João dos Patos - DE-SJP');
     expect(h).toContain('Ata N° 6/2026');
     expect(h).toContain('( X ) PRESENCIAL');
     expect(h).toContain('<b>3) PAUTA</b>');

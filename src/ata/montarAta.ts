@@ -44,7 +44,7 @@ function blocos(r: Reuniao, rasc: Rascunho): Bloco[] {
   const titulo = (t: string) => linha([{ negrito: true, texto: t }]);
 
   linha([{ negrito: true, texto: 'CAMPUS SÃO JOÃO DOS PATOS' }], { centro: true });
-  linha([{ negrito: true, texto: `${f.setor} - ${f.sigla}` }], { centro: true });
+  linha([{ negrito: true, texto: `${f.setor} - Campus São João dos Patos - ${f.sigla}` }], { centro: true });
   linha([{ negrito: true, texto: f.identificacao.tipo === 'ata' ? `Ata N° ${f.identificacao.numero}` : `Documento ${f.identificacao.numero}` }], { centro: true });
 
   const presencial = f.modalidade === 'presencial';
