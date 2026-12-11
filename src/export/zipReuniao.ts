@@ -6,6 +6,7 @@ import {
 } from '../storage/db';
 
 type SegmentoExportado = { segmento: number; inicioSeg: number; fimSeg: number };
+const ehNumero = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const INVALIDO = 'Arquivo de reunião inválido.';
 const INVALIDO_GRUPOS = 'Arquivo de grupos e configurações inválido.';
 
@@ -26,7 +27,8 @@ export async function exportarReuniao(id: string): Promise<Blob> {
   const audioSegmentos: SegmentoExportado[] = segmentos.map((s, i) => ({
     segmento: s.segmento,
     inicioSeg: s.inicioSeg,
-    fimSeg: i + 1 < segmentos.length ? segmentos[i + 1].inicioSeg : Math.max(s.inicioSeg, reuniao.duracaoSeg || 0),
+    fimSeg: ehNumero(s.fimSeg) && s.fimSeg >= s.inicioSeg ? s.fimSeg
+      : i + 1 < segmentos.length ? segmentos[i + 1].inicioSeg : Math.max(s.inicioSeg, reuniao.duracaoSeg || 0),
   }));
   const arquivos: Record<string, Uint8Array> = {
     'reuniao.json': strToU8(JSON.stringify({ ...reuniao, audioSegmentos })),
@@ -37,7 +39,6 @@ export async function exportarReuniao(id: string): Promise<Blob> {
 }
 
 const ESTADOS = ['ficha', 'gravando', 'pausada', 'gravada', 'transcrita', 'conferida', 'redigida'];
-const ehNumero = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
 export async function importarReuniao(zip: Blob): Promise<Reuniao> {
   let arquivos: Record<string, Uint8Array>;
@@ -82,7 +83,8 @@ export async function importarReuniao(zip: Blob): Promise<Reuniao> {
     }
     await salvarReuniao(importada);
   } catch (e) {
-    try { await excluirAudio(importada.id); await excluirReuniao(importada.id); } catch { /* melhor esforço */ }
+    try { await excluirAudio(importada.id); } catch { /* melhor esforço */ }
+    try { await excluirReuniao(importada.id); } catch { /* melhor esforço */ }
     throw new Error('Não foi possível importar a reunião (espaço insuficiente ou erro de armazenamento).', { cause: e });
   }
   return importada;

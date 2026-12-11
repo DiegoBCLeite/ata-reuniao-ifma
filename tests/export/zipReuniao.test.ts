@@ -38,8 +38,8 @@ describe('exportar/importar reunião', () => {
     expect(Object.keys(arq).sort()).toEqual(['audio/segmento-0.webm', 'audio/segmento-1.webm', 'reuniao.json']);
     const json = JSON.parse(strFromU8(arq['reuniao.json']));
     expect(json.audioSegmentos).toEqual([
-      { segmento: 0, inicioSeg: 0, fimSeg: 900 },
-      { segmento: 1, inicioSeg: 900, fimSeg: 1500 },
+      { segmento: 0, inicioSeg: 0, fimSeg: 60 },
+      { segmento: 1, inicioSeg: 900, fimSeg: 960 },
     ]);
     expect(arq['audio/segmento-0.webm'].length).toBe(150);
   });
@@ -126,7 +126,7 @@ describe('importação atômica e validação', () => {
     espia.mockRestore();
     const { listarReunioes, temAudio } = db;
     expect((await listarReunioes()).map((r) => r.id)).toEqual(['r1']);
-    // o id novo não deixou áudio: só os 3 blocos do original existem
+    // o original segue intacto (2 segmentos) e nenhum id novo ficou listado com áudio
     expect((await obterSegmentosAudio('r1')).length).toBe(2);
     for (const r of await listarReunioes()) expect(await temAudio(r.id)).toBe(r.id === 'r1');
   });
@@ -137,6 +137,8 @@ describe('importação atômica e validação', () => {
     ['estado', (o: any) => { o.estado = 'xyz'; }],
     ['presentes', (o: any) => { o.presentes = 'a'; }],
     ['convocados', (o: any) => { delete o.ficha.convocados; }],
+    ['ausentes', (o: any) => { o.ausentes = null; }],
+    ['pauta', (o: any) => { o.ficha.pauta = 'x'; }],
     ['marcacoes', (o: any) => { o.marcacoes = {}; }],
   ])('campo inválido (%s) é recusado', async (_n, muda) => {
     const { zipSync, strToU8 } = await import('fflate');
@@ -146,10 +148,10 @@ describe('importação atômica e validação', () => {
     await expect(importarReuniao(zip)).rejects.toThrow('Arquivo de reunião inválido.');
   });
 
-  it('fimSeg do último segmento nunca é NaN', async () => {
+  it('fimSeg do último segmento vem do bloco real mesmo sem duracaoSeg', async () => {
     await salvarReuniao({ ...reuniaoExemplo, id: 'z', duracaoSeg: undefined as unknown as number });
     await anexarBlocoAudio('z', 0, blobDe(10), 0, 0, 30);
     const arq = unzipSync(await bytes(await exportarReuniao('z')));
-    expect(JSON.parse(strFromU8(arq['reuniao.json'])).audioSegmentos[0].fimSeg).toBe(0);
+    expect(JSON.parse(strFromU8(arq['reuniao.json'])).audioSegmentos[0].fimSeg).toBe(30);
   });
 });

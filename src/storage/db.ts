@@ -80,7 +80,7 @@ async function blocosDe(reuniaoId: string): Promise<BlocoAudio[]> {
 /** Um Blob audio/webm por segmento (blocos em ordem de índice), ordenados por segmento. */
 export async function obterSegmentosAudio(
   reuniaoId: string,
-): Promise<{ segmento: number; inicioSeg: number; blob: Blob }[]> {
+): Promise<{ segmento: number; inicioSeg: number; fimSeg: number; blob: Blob }[]> {
   const porSegmento = new Map<number, BlocoAudio[]>();
   for (const b of await blocosDe(reuniaoId)) {
     const lista = porSegmento.get(b.segmento) ?? [];
@@ -92,6 +92,7 @@ export async function obterSegmentosAudio(
     .map(([segmento, blocos]) => ({
       segmento,
       inicioSeg: blocos[0].inicioSegmentoSeg,
+      fimSeg: Math.max(...blocos.map((b) => b.fimSeg)),
       blob: new Blob(blocos.map((b) => b.dados), { type: 'audio/webm' }),
     }));
 }

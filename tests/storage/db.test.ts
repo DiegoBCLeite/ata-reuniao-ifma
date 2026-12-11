@@ -70,6 +70,7 @@ describe('áudio', () => {
     await anexarBlocoAudio('a', 2, new Blob([new Uint8Array([3])]), 1, 45, 70);
     const segs = await obterSegmentosAudio('a');
     expect(segs.map((s) => [s.segmento, s.inicioSeg, s.blob.size])).toEqual([[0, 0, 2], [1, 45, 1]]);
+    expect(segs.map((s) => s.fimSeg)).toEqual([45, 70]);
     expect(await proximaPosicaoAudio('a')).toEqual({ indice: 3, segmento: 2, inicioSeg: 70 });
     expect(await temAudio('a')).toBe(true);
   });
