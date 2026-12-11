@@ -167,6 +167,20 @@ describe('Gravacao - sessão, falhas e guarda de estado', () => {
     expect(screen.queryByText('Há uma gravação interrompida')).toBeNull();
   });
 
+  it('Home bloqueia "Nova reunião" com gravação ativa; outra reunião não começa a gravar', async () => {
+    await iniciarGravacao();
+    cleanup();
+    render(<Home />);
+    expect(await screen.findByText('Encerre a gravação em andamento antes de começar uma nova reunião.')).toBeTruthy();
+    expect((screen.getByText('Nova reunião') as HTMLButtonElement).disabled).toBe(true);
+    cleanup();
+    m.obterReuniao.mockResolvedValue({ ...nova(), id: 'r2' });
+    render(<Gravacao id="r2" />);
+    fireEvent.click(await screen.findByText('Entendi, iniciar'));
+    expect(await screen.findByText(/Já há outra reunião sendo gravada/)).toBeTruthy();
+    expect(m.instancias).toHaveLength(1);
+  });
+
   it('falha ao salvar após iniciar mantém fase gravando e não cria segundo Gravador', async () => {
     m.salvarReuniao.mockRejectedValue(new Error('disco'));
     render(<Gravacao id="r1" />);

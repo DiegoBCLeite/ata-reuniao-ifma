@@ -17,9 +17,9 @@ vi.mock('../../src/export/zipReuniao', () => ({
 }));
 
 import { Historico } from '../../src/ui/Historico';
-import { reuniaoExemplo } from '../fixtures/reuniaoExemplo';
+import { rascunhoExemplo, reuniaoExemplo } from '../fixtures/reuniaoExemplo';
 
-const rA = { ...reuniaoExemplo, id: 'a', estado: 'redigida' as const, ficha: { ...reuniaoExemplo.ficha, data: '2026-03-05', motivo: 'Conselho de classe' } };
+const rA = { ...reuniaoExemplo, id: 'a', estado: 'redigida' as const, rascunho: rascunhoExemplo, ficha: { ...reuniaoExemplo.ficha, data: '2026-03-05', motivo: 'Conselho de classe' } };
 
 beforeEach(() => {
   window.location.hash = '#/historico';
@@ -91,7 +91,9 @@ describe('Historico', () => {
 
   it('Apagar só o áudio chama excluirAudio', async () => {
     render(<Historico />);
-    fireEvent.click(await screen.findByText('Apagar só o áudio'));
+    const botao = (await screen.findByText('Apagar só o áudio')) as HTMLButtonElement;
+    expect(botao.disabled).toBe(false);
+    fireEvent.click(botao);
     await waitFor(() => expect(mocks.excluirAudio).toHaveBeenCalledWith('a'));
   });
 
@@ -156,5 +158,30 @@ describe('Historico defensivo', () => {
     expect(await screen.findByText('Reunião sem motivo')).toBeTruthy();
     expect(screen.getAllByText('Excluir').length).toBe(2);
     expect(screen.getByText('—')).toBeTruthy();
+  });
+});
+
+describe('Historico - revisão final', () => {
+  it('Apagar só o áudio fica desabilitado sem ata redigida (gravada/transcrita)', async () => {
+    mocks.listarReunioes.mockResolvedValue([
+      { ...rA, id: 'g', estado: 'gravada', rascunho: undefined, ataHtmlEditada: undefined },
+      { ...rA, id: 't', estado: 'transcrita', rascunho: undefined, ataHtmlEditada: undefined },
+      rA,
+    ]);
+    render(<Historico />);
+    const botoes = (await screen.findAllByText('Apagar só o áudio')) as HTMLButtonElement[];
+    expect(botoes.map((b) => b.disabled)).toEqual([true, true, false]);
+    expect(botoes[0].title).toMatch(/depois que a ata for redigida/);
+  });
+
+  it('transcrita pela Groq abre o plano B', async () => {
+    mocks.listarReunioes.mockResolvedValue([
+      { ...rA, id: 'q', estado: 'transcrita', transcricao: { origem: 'groq', falantes: [], segmentos: [] } },
+      { ...rA, id: 'm', estado: 'transcrita', transcricao: { origem: 'gemini', falantes: [], segmentos: [] } },
+    ]);
+    render(<Historico />);
+    const botoes = await screen.findAllByText('Abrir');
+    fireEvent.click(botoes[0]); expect(window.location.hash).toBe('#/reuniao/q/planob');
+    fireEvent.click(botoes[1]); expect(window.location.hash).toBe('#/reuniao/m/processar');
   });
 });

@@ -39,7 +39,11 @@ export function Home() {
           ))}
         </section>
       )}
-      <button type="button" class="primario grande" onClick={() => navegar('/nova')}>Nova reunião</button>
+      {sessoesAtivas().length > 0 && (
+        <p class="dica">Encerre a gravação em andamento antes de começar uma nova reunião.</p>
+      )}
+      <button type="button" class="primario grande" disabled={sessoesAtivas().length > 0}
+        onClick={() => navegar('/nova')}>Nova reunião</button>
       <nav class="menu">
         <a href="#/historico">Histórico</a>
         <a href="#/grupos">Grupos</a>

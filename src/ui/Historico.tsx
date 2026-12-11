@@ -16,6 +16,7 @@ const mb = (bytes: number) => (bytes / MB).toFixed(1).replace('.', ',') + ' MB';
 const dataBR = (iso: unknown) => (typeof iso === 'string' && iso ? iso.split('-').reverse().join('/') : '—');
 
 function rotaDe(r: Reuniao): string {
+  if (r.estado === 'transcrita' && r.transcricao?.origem === 'groq') return `/reuniao/${r.id}/planob`;
   if (r.estado === 'gravada' || r.estado === 'transcrita') return `/reuniao/${r.id}/processar`;
   if (r.estado === 'conferida' || r.estado === 'redigida') return `/reuniao/${r.id}/resultado`;
   return `/reuniao/${r.id}/gravar`;
@@ -76,6 +77,7 @@ export function Historico() {
       const limpa: Reuniao = {
         ...r, estado: 'gravada', presentes: [], ausentes: [],
         transcricao: undefined, transcricaoParcial: undefined, rascunho: undefined, ataHtmlEditada: undefined,
+        falantesAlterados: undefined,
       };
       await salvarReuniao(limpa);
       navegar(`/reuniao/${r.id}/processar`);
@@ -116,6 +118,8 @@ export function Historico() {
       {itens?.length === 0 && <p>Nenhuma reunião guardada neste aparelho.</p>}
       {itens?.map(({ reuniao: r, bytes }) => {
         const ativa = !!obterSessao(r.id);
+        // sem ata, o áudio é a única fonte da reunião: apagá-lo perderia tudo
+        const temAta = !!(r.rascunho || r.ataHtmlEditada);
         return (
           <section class="cartao" key={r.id}>
             <h2>{r.ficha?.motivo || 'Reunião sem motivo'}</h2>
@@ -127,7 +131,9 @@ export function Historico() {
             <div class="acoes">
               <button type="button" class="primario" onClick={() => navegar(rotaDe(r))}>Abrir</button>
               <button type="button" class="secundario" disabled={ativa || bytes === 0} onClick={() => reprocessar(r)}>Reprocessar</button>
-              <button type="button" class="secundario" disabled={ativa || bytes === 0} onClick={() => apagarAudio(r)}>Apagar só o áudio</button>
+              <button type="button" class="secundario" disabled={ativa || bytes === 0 || !temAta}
+                title={!temAta && bytes > 0 ? 'Disponível depois que a ata for redigida: sem a ata, o áudio é o único registro da reunião.' : undefined}
+                onClick={() => apagarAudio(r)}>Apagar só o áudio</button>
               <button type="button" class="secundario" onClick={() => exportar(r)}>Exportar</button>
               <button type="button" class="perigo" disabled={ativa} onClick={() => excluir(r)}>Excluir</button>
             </div>

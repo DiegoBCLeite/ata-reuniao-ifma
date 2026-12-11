@@ -32,7 +32,7 @@ O app usa dois serviços de IA. Cada um pede uma "chave", que é como uma senha 
 2. Escolha o microfone e toque para iniciar.
 3. **Deixe a tela ligada e o celular no carregador.** Se a tela apagar ou você trocar de aplicativo, o Android pode interromper a gravação. O app avisa quando isso acontece, mas o ideal é não deixar acontecer.
 4. Use **Marcar momento** para anotar um ponto importante e **Pausar** nos intervalos.
-5. Ao terminar, toque em **Encerrar** e depois processe a reunião. Revise o rascunho (principalmente os trechos `[conferir]`) e copie para o SUAP.
+5. Ao terminar, toque em **Encerrar**: o app já abre o processamento da reunião. Confira os falantes, revise o rascunho (principalmente os trechos `[conferir]`) e copie para o SUAP.
 
 O áudio é salvo em blocos a cada 30 segundos, então um problema no meio da reunião não perde o que já foi gravado.
 
@@ -48,7 +48,9 @@ Se a cota gratuita do Gemini acabar ou a internet cair, o app tenta de novo algu
 
 ## 6. Onde ficam os dados
 
-Tudo (áudios, transcrições, atas, chaves) fica no armazenamento do navegador do **seu aparelho**. Nada é guardado em servidor do projeto. O áudio só sai do aparelho para ser enviado ao Gemini (ou à Groq no plano B), usando a sua chave. Limpar os dados do navegador apaga as reuniões: exporte antes se quiser manter cópia.
+Tudo (áudios, transcrições, atas, chaves) fica no armazenamento do navegador do **seu aparelho**. Nada é guardado em servidor do projeto. O áudio só sai do aparelho para ser enviado ao Gemini (ou à Groq no plano B), usando a sua chave.
+
+> **Atenção:** limpar os dados do navegador (ou do site, ou desinstalar o app) apaga **as reuniões e também as chaves de API**. Antes, exporte as reuniões que quiser manter (Histórico → **Exportar**) e guarde suas chaves em local seguro para colá-las de novo.
 
 ---
 

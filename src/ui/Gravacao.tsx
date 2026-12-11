@@ -4,7 +4,7 @@ import { Gravador, listarMicrofones, type EventoGravador } from '../recording/re
 import { obterReuniao, proximaPosicaoAudio, salvarReuniao } from '../storage/db';
 import { FaixaAviso } from './componentes/FaixaAviso';
 import { navegar } from './router';
-import { encerrarSessao, obterSessao, registrarSessao, type Sessao } from './sessaoGravacao';
+import { encerrarSessao, obterSessao, registrarSessao, sessoesAtivas, type Sessao } from './sessaoGravacao';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const horaAgora = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
@@ -82,6 +82,10 @@ export function Gravacao({ id }: { id: string }) {
 
   const iniciar = async () => {
     if (!atual.current || iniciando.current || sessao.current) return;
+    if (sessoesAtivas().some((outra) => outra !== id)) { // um microfone, uma gravação por vez
+      setFalha('Já há outra reunião sendo gravada. Volte a ela pelo início e encerre-a antes de começar esta.');
+      return;
+    }
     iniciando.current = true;
     setFalha('');
     let s: Sessao | undefined;
