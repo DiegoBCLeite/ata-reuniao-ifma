@@ -421,3 +421,92 @@ describe('listarMicrofones', () => {
     ]);
   });
 });
+
+describe('Gravador - rotação a cada 14 min', () => {
+  const avancar = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('o padrão é 840 s', async () => {
+    const { DURACAO_MAX_SEGMENTO_SEG } = await import('../../src/recording/recorder');
+    expect(DURACAO_MAX_SEGMENTO_SEG).toBe(840);
+  });
+
+  it('após 840 s abre o segundo segmento; o antigo só para depois do novo iniciar', async () => {
+    const g = novo({ duracaoMaxSegmentoSeg: 840 });
+    await g.iniciar();
+    const mr1 = FakeMediaRecorder.ultima(); mr1.pendente = 0;
+    const ordem: string[] = [];
+    const stop1 = mr1.stop.bind(mr1);
+    mr1.stop = () => { ordem.push('stop1'); stop1(); };
+    const origStart = FakeMediaRecorder.prototype.start;
+    vi.spyOn(FakeMediaRecorder.prototype, 'start').mockImplementation(function (this: FakeMediaRecorder, ...a: unknown[]) {
+      if (this !== mr1) ordem.push('start2');
+      return origStart.apply(this, a);
+    });
+    await avancar(839_000);
+    expect(FakeMediaRecorder.instancias).toHaveLength(1);
+    mr1.emitirBloco(new Uint8Array([1]));
+    await avancar(2_000);
+    expect(FakeMediaRecorder.instancias).toHaveLength(2);
+    expect(ordem).toEqual(['start2', 'stop1']);
+    expect(amb.getUserMedia).toHaveBeenCalledTimes(1);
+    expect(amb.wakeLockRequest).toHaveBeenCalledTimes(1);
+    const mr2 = FakeMediaRecorder.ultima(); mr2.pendente = 0;
+    mr2.emitirBloco(new Uint8Array([2]));
+    await g.encerrar();
+    const segs = await obterSegmentosAudio(ID);
+    expect(segs.map((x) => [x.segmento, x.inicioSeg, x.blob.size])).toEqual([[0, 0, 1], [1, 840, 1]]);
+  });
+
+  it('pausa aos 600 s: o novo segmento só rotaciona após mais 840 s', async () => {
+    const g = novo({ duracaoMaxSegmentoSeg: 840 });
+    await g.iniciar();
+    FakeMediaRecorder.ultima().pendente = 0;
+    await avancar(600_000);
+    g.pausar();
+    await avancar(3_600_000);
+    await g.retomar();
+    expect(FakeMediaRecorder.instancias).toHaveLength(2);
+    await avancar(830_000);
+    expect(FakeMediaRecorder.instancias).toHaveLength(2);
+    await avancar(11_000);
+    expect(FakeMediaRecorder.instancias).toHaveLength(3);
+    await g.encerrar();
+  });
+
+  it('encerrar logo após a rotação persiste o último bloco de ambos os segmentos', async () => {
+    const g = novo({ duracaoMaxSegmentoSeg: 840 });
+    await g.iniciar();
+    const mr1 = FakeMediaRecorder.ultima(); mr1.pendente = 5; // flush no stop
+    await avancar(841_000);
+    const mr2 = FakeMediaRecorder.ultima();
+    expect(mr2).not.toBe(mr1);
+    mr2.pendente = 7;
+    await g.encerrar();
+    const segs = await obterSegmentosAudio(ID);
+    expect(segs.map((x) => [x.segmento, x.blob.size])).toEqual([[0, 5], [1, 7]]);
+    expect(FakeMediaRecorder.instancias.every((r) => r.state === 'inactive')).toBe(true);
+  });
+
+  it('microfone desconectado depois da rotação pausa e preserva o segmento corrente', async () => {
+    const g = novo({ duracaoMaxSegmentoSeg: 840 });
+    await g.iniciar();
+    FakeMediaRecorder.ultima().pendente = 0;
+    await avancar(841_000);
+    const mr2 = FakeMediaRecorder.ultima(); mr2.pendente = 3;
+    amb.streams[0].track.desconectar();
+    expect(g.estado).toBe('pausada');
+    await g.encerrar();
+    expect((await obterSegmentosAudio(ID)).map((x) => [x.segmento, x.blob.size])).toEqual([[1, 3]]);
+  });
+
+  it('nenhum timer de rotação sobra depois de encerrar', async () => {
+    const g = novo({ duracaoMaxSegmentoSeg: 840 });
+    await g.iniciar();
+    await g.encerrar();
+    const n = FakeMediaRecorder.instancias.length;
+    await avancar(2_000_000);
+    expect(FakeMediaRecorder.instancias).toHaveLength(n);
+  });
+});

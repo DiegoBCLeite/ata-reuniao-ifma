@@ -12,10 +12,14 @@ export interface OpcoesGravador {
   deviceId?: string;
   /** Onde continuar ao retomar uma reunião após recarregar a página (use proximaPosicaoAudio). */
   posicaoInicial?: { indice: number; segmento: number; inicioSeg: number };
+  /** Duração máxima de cada segmento de áudio (padrão 840 s); útil para testes. */
+  duracaoMaxSegmentoSeg?: number;
   aoNivel(n: number): void;
   aoEvento(e: EventoGravador): void;
 }
 
+/** Cada MediaRecorder grava no máximo 14 min: arquivos curtos e autocontidos para a transcrição. */
+export const DURACAO_MAX_SEGMENTO_SEG = 840;
 const TIMESLICE_MS = 30_000;
 const TENTATIVAS = 3;
 const ESPERA_MS = 20;
@@ -40,6 +44,9 @@ export class Gravador {
   private encerrando = false;
   private acumuladoMs = 0;
   private inicioSegmento = 0;
+  /** Offset total de gravação (ms) em que o segmento corrente começou. */
+  private inicioSegmentoTotalMs = 0;
+  private timerRotacao?: ReturnType<typeof setInterval>;
   private stream?: MediaStream;
   private recorder?: MediaRecorder;
   private paradaDoRecorder: Promise<void> = Promise.resolve();
@@ -119,23 +126,19 @@ export class Gravador {
         stream.getTracks().forEach((t) => t.stop());
         return;
       }
-      const mimeType = escolherMimeType();
-      const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 32000 });
-      const segmento = this.proximoSegmento;
-      const inicioSegmentoSeg = Math.floor(this.acumuladoMs / 1000);
-      const parada = new Promise<void>((res) => recorder.addEventListener('stop', () => res(), { once: true }));
-      recorder.addEventListener('dataavailable', (e) =>
-        this.guardarBloco((e as BlobEvent).data, segmento, inicioSegmentoSeg));
+      const novo = this.criarRecorder(stream, Math.floor(this.acumuladoMs / 1000));
       const aberto = stream;
       aberto.getAudioTracks().forEach((t) => t.addEventListener('ended', () => this.microfoneDesconectado(aberto)));
-      recorder.start(TIMESLICE_MS);
+      novo.recorder.start(TIMESLICE_MS);
       // só depois de start() ter dado certo é que o estado é atualizado
       this.proximoSegmento++;
       this.stream = stream;
-      this.recorder = recorder;
-      this.paradaDoRecorder = parada;
+      this.recorder = novo.recorder;
+      this.paradaDoRecorder = novo.parada;
       this.inicioSegmento = Date.now();
+      this.inicioSegmentoTotalMs = this.acumuladoMs;
       this._estado = 'gravando';
+      this.timerRotacao = setInterval(() => this.verificarRotacao(), 1000);
       this.pararMedidor = iniciarMedidor(stream, this.opts.aoNivel);
       document.addEventListener('visibilitychange', this.aoVisibilidade);
       await this.tela.adquirir();
@@ -145,6 +148,44 @@ export class Gravador {
       this.opts.aoEvento('erro');
       throw e;
     }
+  }
+
+  /** Cria (sem iniciar) um MediaRecorder cujos blocos pertencem ao próximo segmento. */
+  private criarRecorder(stream: MediaStream, inicioSegmentoSeg: number): { recorder: MediaRecorder; parada: Promise<void> } {
+    const mimeType = escolherMimeType();
+    const recorder = new MediaRecorder(stream, { ...(mimeType ? { mimeType } : {}), audioBitsPerSecond: 32000 });
+    const segmento = this.proximoSegmento;
+    const parada = new Promise<void>((res) => recorder.addEventListener('stop', () => res(), { once: true }));
+    recorder.addEventListener('dataavailable', (e) =>
+      this.guardarBloco((e as BlobEvent).data, segmento, inicioSegmentoSeg));
+    return { recorder, parada };
+  }
+
+  private verificarRotacao(): void {
+    if (this._estado !== 'gravando' || this.abrindoP) return;
+    const total = this.acumuladoMs + Date.now() - this.inicioSegmento;
+    const max = (this.opts.duracaoMaxSegmentoSeg ?? DURACAO_MAX_SEGMENTO_SEG) * 1000;
+    if (total - this.inicioSegmentoTotalMs >= max) this.rotacionar(total);
+  }
+
+  /** Inicia o novo MediaRecorder no mesmo stream e só então para o antigo (sem lacuna). */
+  private rotacionar(totalMs: number): void {
+    const stream = this.stream, antigo = this.recorder;
+    if (!stream || !antigo) return;
+    const antigaParada = this.paradaDoRecorder;
+    let novo: { recorder: MediaRecorder; parada: Promise<void> };
+    try {
+      novo = this.criarRecorder(stream, Math.floor(totalMs / 1000));
+      novo.recorder.start(TIMESLICE_MS);
+    } catch {
+      this.opts.aoEvento('erro'); // o recorder antigo segue gravando; tenta de novo no próximo ciclo
+      return;
+    }
+    this.proximoSegmento++;
+    this.recorder = novo.recorder;
+    this.paradaDoRecorder = Promise.all([antigaParada, novo.parada]).then(() => {});
+    this.inicioSegmentoTotalMs = totalMs;
+    try { antigo.stop(); } catch { /* já parado */ }
   }
 
   private guardarBloco(dados: Blob, segmento: number, inicioSegmentoSeg: number): void {
@@ -173,6 +214,8 @@ export class Gravador {
 
   /** Para o recorder (descarrega o último bloco), solta o microfone e o medidor. */
   private fecharCaptura(): void {
+    clearInterval(this.timerRotacao);
+    this.timerRotacao = undefined;
     this.pararMedidor?.();
     this.pararMedidor = undefined;
     try { if (this.recorder?.state !== 'inactive') this.recorder?.stop(); } catch { /* já parado */ }
