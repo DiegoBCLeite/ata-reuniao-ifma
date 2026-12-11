@@ -117,6 +117,13 @@ describe('Gravacao', () => {
     expect(await screen.findByText('Erro na gravação. O que já foi gravado está salvo.')).toBeTruthy();
   });
 
+  it('falha de armazenamento mostra o aviso na hora e a gravação continua', async () => {
+    await iniciarGravacao();
+    act(() => m.inst.opts.aoEvento('armazenamento_falhou'));
+    expect(await screen.findByText('Não foi possível salvar o áudio no aparelho (espaço cheio?). Não feche o app; libere espaço — o áudio está guardado na memória e será salvo assim que possível.')).toBeTruthy();
+    expect(screen.getByText('Pausar')).toBeTruthy();
+  });
+
   it('microfone desconectado pausa e mostra o aviso', async () => {
     await iniciarGravacao();
     act(() => m.inst.opts.aoEvento('microfone_desconectado'));

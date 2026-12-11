@@ -25,16 +25,25 @@ interface AtaDB extends DBSchema {
 
 let conexao: Promise<IDBPDatabase<AtaDB>> | undefined;
 
-function db() {
-  conexao ??= openDB<AtaDB>('ata-ifma', 1, {
+function db(): Promise<IDBPDatabase<AtaDB>> {
+  if (conexao) return conexao;
+  const esquecer = () => { if (conexao === p) conexao = undefined; };
+  const p = openDB<AtaDB>('ata-ifma', 1, {
     upgrade(d) {
       d.createObjectStore('reunioes', { keyPath: 'id' });
       d.createObjectStore('blocosAudio', { keyPath: ['reuniaoId', 'indice'] });
       d.createObjectStore('grupos', { keyPath: 'id' });
       d.createObjectStore('config');
     },
+    // outra aba quer abrir uma versão nova: fecha esta conexão para não travar a atualização
+    blocking() { esquecer(); void p.then((d) => d.close()).catch(() => {}); },
+    // o navegador fechou a conexão de forma anormal: a próxima chamada reabre
+    terminated() { esquecer(); },
   });
-  return conexao;
+  conexao = p;
+  // abertura que falhou não fica em cache: a próxima chamada tenta de novo
+  p.then((d) => d.addEventListener('close', esquecer), esquecer);
+  return p;
 }
 
 /** Fecha a conexão em cache (usado em testes para isolar o estado). */

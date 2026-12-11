@@ -510,3 +510,48 @@ describe('Gravador - rotação a cada 14 min', () => {
     expect(FakeMediaRecorder.instancias).toHaveLength(n);
   });
 });
+
+describe('Gravador - revisão final', () => {
+  it('falha persistente de armazenamento avisa na hora (armazenamento_falhou), sem esperar o Encerrar', async () => {
+    const g = novo();
+    await g.iniciar();
+    const mr = FakeMediaRecorder.ultima(); mr.pendente = 0;
+    falhas.restantes = 3;
+    mr.emitirBloco(new Uint8Array([1]));
+    await esperar(); await esperar(); await esperar();
+    expect(eventos).toEqual(['armazenamento_falhou']);
+    expect(g.estado).toBe('gravando');
+    mr.emitirBloco(new Uint8Array([2])); // disco voltou: o pendente é regravado junto
+    await g.encerrar();
+    expect(await todosBytes()).toEqual([1, 2]);
+    expect(eventos).toEqual(['armazenamento_falhou']);
+  });
+
+  it('pede armazenamento persistente ao iniciar (melhor esforço; falha ignorada)', async () => {
+    const persist = vi.fn(async () => { throw new Error('negado'); });
+    Object.defineProperty(navigator, 'storage', { configurable: true, value: { persist } });
+    const g = novo();
+    await g.iniciar();
+    expect(persist).toHaveBeenCalledTimes(1);
+    expect(g.estado).toBe('gravando');
+    await g.encerrar();
+    Object.defineProperty(navigator, 'storage', { configurable: true, value: undefined });
+  });
+
+  it('Encerrar espera o último bloco de um segmento pausado e retomado logo em seguida', async () => {
+    const g = novo();
+    await g.iniciar();
+    const mr1 = FakeMediaRecorder.ultima(); mr1.pendente = 0;
+    // este recorder entrega o último bloco e o "stop" com atraso
+    mr1.stop = () => {
+      mr1.state = 'inactive';
+      setTimeout(() => { mr1.emitirBloco(new Uint8Array([1])); mr1.dispatchEvent(new Event('stop')); }, 30);
+    };
+    g.pausar();
+    await g.retomar();
+    const mr2 = FakeMediaRecorder.ultima(); mr2.pendente = 0;
+    mr2.emitirBloco(new Uint8Array([2]));
+    await g.encerrar();
+    expect(await tamanhoAudio(ID)).toBe(2);
+  });
+});

@@ -4,7 +4,7 @@ import { TelaAcesa } from './telaAcesa';
 
 export { listarMicrofones } from './microfones';
 
-export type EventoGravador = 'microfone_desconectado' | 'wakelock_perdido' | 'erro';
+export type EventoGravador = 'microfone_desconectado' | 'wakelock_perdido' | 'armazenamento_falhou' | 'erro';
 export type EstadoGravador = 'parado' | 'gravando' | 'pausada' | 'encerrado';
 
 export interface OpcoesGravador {
@@ -26,6 +26,11 @@ const ESPERA_MS = 20;
 
 interface BlocoPendente { indice: number; dados: Blob; segmento: number; inicioSegmentoSeg: number; fimSeg: number }
 const dormir = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+
+/** Pede ao navegador para não apagar o IndexedDB sob pressão de espaço (melhor esforço). */
+function pedirArmazenamentoPersistente(): void {
+  try { void navigator.storage?.persist?.()?.catch(() => {}); } catch { /* sem suporte */ }
+}
 
 function escolherMimeType(): string | undefined {
   for (const t of ['audio/webm;codecs=opus', 'audio/webm']) {
@@ -52,6 +57,8 @@ export class Gravador {
   private paradaDoRecorder: Promise<void> = Promise.resolve();
   private pararMedidor?: () => void;
   private fila: Promise<void> = Promise.resolve();
+  /** Já avisou que há bloco preso na memória (reinicia quando todos forem salvos). */
+  private avisouArmazenamento = false;
   private readonly tela = new TelaAcesa();
   private readonly aoVisibilidade = () => this.tratarVisibilidade();
 
@@ -72,6 +79,7 @@ export class Gravador {
   iniciar(): Promise<void> {
     if (this.abrindoP) return this.abrindoP;
     if (this._estado !== 'parado' || this.encerrando) return Promise.reject(new Error('Gravador já iniciado'));
+    pedirArmazenamentoPersistente();
     return this.abrirUnico();
   }
 
@@ -134,7 +142,8 @@ export class Gravador {
       this.proximoSegmento++;
       this.stream = stream;
       this.recorder = novo.recorder;
-      this.paradaDoRecorder = novo.parada;
+      // encadeia: o recorder de um segmento recém-pausado pode ainda entregar o último bloco
+      this.paradaDoRecorder = Promise.all([this.paradaDoRecorder, novo.parada]).then(() => {});
       this.inicioSegmento = Date.now();
       this.inicioSegmentoTotalMs = this.acumuladoMs;
       this._estado = 'gravando';
@@ -207,9 +216,17 @@ export class Gravador {
           if (t < TENTATIVAS) await dormir(ESPERA_MS * t);
         }
       }
-      if (!ok) return;
+      if (!ok) {
+        // avisa já (não só no Encerrar); o bloco segue na memória e é regravado com os próximos
+        if (!this.avisouArmazenamento && !this.encerrando) {
+          this.avisouArmazenamento = true;
+          this.opts.aoEvento('armazenamento_falhou');
+        }
+        return;
+      }
       this.pendentes.shift();
     }
+    this.avisouArmazenamento = false;
   }
 
   /** Para o recorder (descarrega o último bloco), solta o microfone e o medidor. */
