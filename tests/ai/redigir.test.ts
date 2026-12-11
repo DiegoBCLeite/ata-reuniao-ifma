@@ -131,3 +131,20 @@ describe('avaliarVerificacoes', () => {
     expect(r.map((x) => x.aprovado)).toEqual([true, true, true, true, false, false]);
   });
 });
+
+describe('correções da revisão', () => {
+  it('prompt lista convocados com nome – função', () => {
+    const p = instrucoesRedacao(reuniaoExemplo.ficha);
+    expect(p).toContain('Helena Costa Barros – Chefe do Departamento de Ensino');
+    expect(p).toContain('[conferir]');
+  });
+  it('trecho que abrange dois segmentos consecutivos não recebe [conferir]', async () => {
+    fetchMock.mockResolvedValueOnce(json(resposta({
+      discussao: 'x', encaminhamentos: [],
+      naoRegistradas: [{ inicio: 65, fim: 82, falante: 'Helena', motivo: 'fora_da_pauta', resumo: 'R',
+        trechoOriginal: 'Vamos falar do almoço de sexta, pessoal. ruído' }],
+    })));
+    const r = await redigirAta(reuniao, cfg);
+    expect(r.naoRegistradas[0].resumo).toBe('R');
+  });
+});

@@ -77,7 +77,7 @@ export async function redigirAta(r: Reuniao, cfg: Config, opts?: OpcoesRetry): P
   };
   const rascunho = lerRascunho(await gerarConteudo(cfg.modeloRedacao, corpo, cfg.geminiKey, opts));
 
-  const base = normalizar(transcricao);
+  const base = normalizar([...r.transcricao.segmentos].sort((a, b) => a.inicio - b.inicio).map((s) => s.texto).join(" "));
   rascunho.naoRegistradas = rascunho.naoRegistradas.map((n) => {
     const trecho = normalizar(n.trechoOriginal);
     return trecho && base.includes(trecho) ? n : { ...n, resumo: `[conferir] ${n.resumo}` };

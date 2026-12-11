@@ -5,13 +5,14 @@ import { join } from 'node:path';
 import { redigirAta } from '../src/ai/redigir';
 import { avaliarVerificacoes, type Verificacao } from '../src/ai/avaliacao';
 import type { Config, Ficha, Reuniao } from '../src/domain/types';
+import { CONFIG_PADRAO } from '../src/storage/db';
 
 const chave = process.env.GEMINI_API_KEY;
 if (!chave) {
   console.error('Defina GEMINI_API_KEY (e, se quiser, GEMINI_MODELO).');
   process.exit(2);
 }
-const modelo = process.env.GEMINI_MODELO || 'gemini-2.5-flash';
+const modelo = process.env.GEMINI_MODELO || CONFIG_PADRAO.modeloRedacao;
 const cfg: Config = { geminiKey: chave, modeloTranscricao: '', modeloRedacao: modelo, modeloWhisper: '', padroes: {} };
 
 type Fixture = {

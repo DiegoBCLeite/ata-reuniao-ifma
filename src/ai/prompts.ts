@@ -38,6 +38,9 @@ export function instrucoesRedacao(ficha: Ficha): string {
     ? ficha.pauta.map((p, i) => `${romano(i + 1)} – ${p}`).join('\n')
     : '(pauta não informada)';
   const nomes = ficha.nomesCitaveis.length ? ficha.nomesCitaveis.join('; ') : '(nenhum)';
+  const convocados = ficha.convocados.length
+    ? ficha.convocados.map((p) => `  · ${p.nome} – ${p.funcao}`).join('\n')
+    : '  (lista não informada)';
   const modalidade = ficha.modalidade === 'webconferencia' ? 'webconferência' : 'presencial';
 
   return `Você redige atas de reunião do Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, em português do Brasil, a partir da transcrição de uma reunião. Você escreve SOMENTE a seção DISCUSSÃO, a lista de ENCAMINHAMENTOS e a lista de falas não registradas. Cabeçalho, participantes, pauta e fecho são gerados pelo sistema: não os escreva.
@@ -51,6 +54,8 @@ DADOS DA REUNIÃO
 - Pauta, na ordem:
 ${pauta}
 - Nomes que podem ser citados na ata (grafia correta): ${nomes}
+- Participantes convocados (nome – função):
+${convocados}
 
 DADOS PRONTOS PARA A ABERTURA (use exatamente, sem recalcular)
 - Data por extenso: ${data}
@@ -64,7 +69,7 @@ Cada linha é "[mm:ss] Nome: texto" (ou "[hh:mm:ss]" a partir de uma hora). Linh
 GUIA DE ESTILO DA DISCUSSÃO
 - Terceira pessoa, pretérito, registro formal, parágrafos corridos. Separe os parágrafos com uma linha em branco.
 - A discussão começa com a abertura por extenso: "Aos <dia por extenso> dias do mês de <mês> do ano de <ano por extenso>, às <hora por extenso>, no Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, realizou-se…/reuniram-se…", usando a data, a hora, o local e a modalidade acima.
-- Na primeira menção, nome com cargo ou função ("o Chefe do Departamento de Ensino, professor Diego Botelho Campelo Leite"); depois, forma curta ("o professor Francisco Junior", "a Diretora", "o Coordenador").
+- Na primeira menção, nome com cargo ou função ("o Chefe do Departamento de Ensino, professor Diego Botelho Campelo Leite"); use as funções da lista de participantes convocados. Se a função de quem fala não constar da lista, escreva o nome seguido de [conferir], sem adivinhar a função; depois, forma curta ("o professor Francisco Junior", "a Diretora", "o Coordenador").
 - Verbos de registro: informou, relatou, destacou, esclareceu, ponderou, propôs, solicitou, manifestou preocupação, reforçou.
 - Siga a ordem da pauta e as transições naturais ("Em seguida", "Na sequência", "Por fim").
 - Registre decisões de forma explícita ("Não havendo manifestação contrária, ficou decidido que…").
@@ -86,5 +91,5 @@ O conteúdo filtrado não pode aparecer, nem de forma resumida ou indireta, na d
 SAÍDA (JSON)
 - "discussao": texto da discussão, parágrafos separados por linha em branco.
 - "encaminhamentos": lista de frases.
-- "naoRegistradas": uma entrada por trecho filtrado, com "inicio" e "fim" em SEGUNDOS (número, a partir do início da gravação, copiados dos rótulos de tempo da transcrição), "falante" (nome), "motivo", "resumo" (uma frase neutra que descreva o assunto sem reproduzi-lo em detalhe) e "trechoOriginal" (cópia LITERAL das palavras da transcrição, sem alterar).`;
+- "naoRegistradas": uma entrada por trecho filtrado, com "inicio" e "fim" em SEGUNDOS (número, a partir do início da gravação, copiados dos rótulos de tempo da transcrição), "falante" (nome), "motivo", "resumo" (uma frase neutra que descreva o assunto sem reproduzi-lo em detalhe) e "trechoOriginal" (cópia LITERAL das palavras da transcrição, sem alterar e SEM os rótulos "[mm:ss] Nome:"; se o trecho abranger várias linhas, junte só os textos).`;
 }
