@@ -1,0 +1,43 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { Reuniao } from '../domain/types';
+import { reunioesInterrompidas } from '../recording/recovery';
+import { salvarReuniao } from '../storage/db';
+import { navegar } from './router';
+
+export function Home() {
+  const [interrompidas, setInterrompidas] = useState<Reuniao[]>([]);
+  useEffect(() => { void reunioesInterrompidas().then(setInterrompidas); }, []);
+
+  const processar = async (r: Reuniao) => {
+    await salvarReuniao({ ...r, estado: 'gravada' });
+    navegar(`/reuniao/${r.id}/processar`);
+  };
+
+  return (
+    <main>
+      <h1>Ata de reunião</h1>
+      {interrompidas.length > 0 && (
+        <section class="banner" role="alert">
+          <strong>Há uma gravação interrompida</strong>
+          {interrompidas.map((r) => (
+            <div key={r.id} class="banner-item">
+              <span>{r.ficha.motivo || 'Reunião sem motivo'}</span>
+              <button type="button" class="primario" onClick={() => navegar(`/reuniao/${r.id}/gravar`)}>
+                Continuar gravando
+              </button>
+              <button type="button" class="secundario" onClick={() => processar(r)}>
+                Processar o que foi gravado
+              </button>
+            </div>
+          ))}
+        </section>
+      )}
+      <button type="button" class="primario grande" onClick={() => navegar('/nova')}>Nova reunião</button>
+      <nav class="menu">
+        <a href="#/historico">Histórico</a>
+        <a href="#/grupos">Grupos</a>
+        <a href="#/config">Configuração</a>
+      </nav>
+    </main>
+  );
+}

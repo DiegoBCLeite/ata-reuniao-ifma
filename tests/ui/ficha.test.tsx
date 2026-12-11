@@ -1,0 +1,95 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+
+const db = vi.hoisted(() => ({
+  listarGrupos: vi.fn(),
+  obterConfig: vi.fn(),
+  salvarGrupo: vi.fn(),
+  salvarReuniao: vi.fn(),
+}));
+vi.mock('../../src/storage/db', () => db);
+
+import { Ficha } from '../../src/ui/Ficha';
+
+const grupo = {
+  id: 'g1', nome: 'Conselho de Classe',
+  base: {
+    setor: 'Departamento de Ensino', sigla: 'DE-SJP',
+    presidente: { nome: 'Helena', funcao: 'Chefe' },
+    convocados: [{ nome: 'Ana Souza', funcao: 'Professora' }, { nome: 'Bruno Lima', funcao: 'Pedagogo' }],
+  },
+};
+
+beforeEach(() => {
+  window.location.hash = '#/nova';
+  db.listarGrupos.mockResolvedValue([grupo]);
+  db.obterConfig.mockResolvedValue({ padroes: { setor: 'Departamento de Ensino', sigla: 'DE-SJP', secretario: { nome: 'Sec', funcao: 'TAE' } } });
+  db.salvarReuniao.mockResolvedValue(undefined);
+  db.salvarGrupo.mockResolvedValue(undefined);
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+const preencher = (rotulo: string, v: string) =>
+  fireEvent.input(screen.getByLabelText(rotulo), { target: { value: v } });
+
+describe('Ficha', () => {
+  it('sem pauta mostra o erro e não salva', async () => {
+    render(<Ficha />);
+    preencher('Motivo da reunião', 'Conselho');
+    preencher('Convocado 1 - nome', 'Ana');
+    preencher('Convocado 2 - nome', 'Bruno');
+    fireEvent.click(screen.getByText('Salvar e ir para gravação'));
+    expect(await screen.findByText('Informe ao menos um item de pauta')).toBeTruthy();
+    expect(db.salvarReuniao).not.toHaveBeenCalled();
+  });
+
+  it('mostra as mensagens de motivo e convocados', async () => {
+    render(<Ficha />);
+    fireEvent.click(screen.getByText('Salvar e ir para gravação'));
+    expect(await screen.findByText('Informe o motivo da reunião')).toBeTruthy();
+    expect(screen.getByText('Informe ao menos dois convocados')).toBeTruthy();
+  });
+
+  it('escolher um grupo preenche os convocados', async () => {
+    render(<Ficha />);
+    await screen.findByText('Conselho de Classe');
+    fireEvent.change(screen.getByLabelText('Usar grupo'), { target: { value: 'g1' } });
+    await waitFor(() => expect((screen.getByLabelText('Convocado 1 - nome') as HTMLInputElement).value).toBe('Ana Souza'));
+    expect((screen.getByLabelText('Convocado 2 - nome') as HTMLInputElement).value).toBe('Bruno Lima');
+  });
+
+  it('pré-preenche setor e sigla dos padrões da config', async () => {
+    render(<Ficha />);
+    await waitFor(() => expect((screen.getByLabelText('Sigla') as HTMLInputElement).value).toBe('DE-SJP'));
+  });
+
+  it('ficha válida cria a reunião e vai para a gravação', async () => {
+    render(<Ficha />);
+    preencher('Motivo da reunião', 'Conselho');
+    preencher('Convocado 1 - nome', 'Ana');
+    preencher('Convocado 2 - nome', 'Bruno');
+    preencher('Item de pauta 1', 'Notas');
+    preencher('Nomes que podem ser citados (um por linha, opcional)', 'Fulano\n\n Beltrano ');
+    fireEvent.click(screen.getByText('Salvar e ir para gravação'));
+    await waitFor(() => expect(db.salvarReuniao).toHaveBeenCalled());
+    const r = db.salvarReuniao.mock.calls[0][0];
+    expect(r.estado).toBe('ficha');
+    expect(r.presentes).toEqual([]);
+    expect(r.marcacoes).toEqual([]);
+    expect(r.ficha.pauta).toEqual(['Notas']);
+    expect(r.ficha.nomesCitaveis).toEqual(['Fulano', 'Beltrano']);
+    expect(r.ficha.opcoes).toEqual({ incluirAusencias: true, discussaoEncaminhamentosJuntos: false });
+    expect(window.location.hash).toBe(`#/reuniao/${r.id}/gravar`);
+  });
+
+  it('salvar como grupo grava o grupo com os convocados', async () => {
+    render(<Ficha />);
+    preencher('Convocado 1 - nome', 'Ana');
+    preencher('Nome do grupo', 'Meu grupo');
+    fireEvent.click(screen.getByText('Salvar como grupo'));
+    await waitFor(() => expect(db.salvarGrupo).toHaveBeenCalled());
+    const g = db.salvarGrupo.mock.calls[0][0];
+    expect(g.nome).toBe('Meu grupo');
+    expect(g.base.convocados).toEqual([{ nome: 'Ana', funcao: '' }]);
+  });
+});

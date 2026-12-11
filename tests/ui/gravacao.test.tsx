@@ -1,0 +1,131 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
+
+const m = vi.hoisted(() => {
+  const inst: { opts?: any; duracaoSeg: number; iniciar: any; pausar: any; retomar: any; encerrar: any } = {
+    duracaoSeg: 42, iniciar: undefined, pausar: undefined, retomar: undefined, encerrar: undefined,
+  };
+  return { inst, obterReuniao: vi.fn(), salvarReuniao: vi.fn(), proximaPosicaoAudio: vi.fn(), listarMicrofones: vi.fn() };
+});
+vi.mock('../../src/storage/db', () => ({
+  obterReuniao: m.obterReuniao, salvarReuniao: m.salvarReuniao, proximaPosicaoAudio: m.proximaPosicaoAudio,
+}));
+vi.mock('../../src/recording/recorder', () => ({
+  listarMicrofones: m.listarMicrofones,
+  Gravador: class {
+    constructor(opts: any) { m.inst.opts = opts; }
+    get duracaoSeg() { return m.inst.duracaoSeg; }
+    iniciar() { return m.inst.iniciar(); }
+    pausar() { return m.inst.pausar(); }
+    retomar(d?: string) { return m.inst.retomar(d); }
+    encerrar() { return m.inst.encerrar(); }
+  },
+}));
+
+import { Gravacao } from '../../src/ui/Gravacao';
+import { reuniaoExemplo } from '../fixtures/reuniaoExemplo';
+
+const nova = () => ({
+  ...reuniaoExemplo, id: 'r1', estado: 'ficha' as const, marcacoes: [], duracaoSeg: 0,
+  ficha: { ...reuniaoExemplo.ficha, horaInicio: undefined, horaFim: undefined },
+});
+const ultimoSalvo = () => m.salvarReuniao.mock.calls.at(-1)![0];
+
+async function iniciarGravacao() {
+  render(<Gravacao id="r1" />);
+  fireEvent.click(await screen.findByText('Entendi, iniciar'));
+  await screen.findByText('Pausar');
+}
+
+beforeEach(() => {
+  window.location.hash = '#/reuniao/r1/gravar';
+  m.obterReuniao.mockResolvedValue(nova());
+  m.salvarReuniao.mockResolvedValue(undefined);
+  m.proximaPosicaoAudio.mockResolvedValue({ indice: 3, segmento: 1, inicioSeg: 90 });
+  m.listarMicrofones.mockResolvedValue([{ deviceId: 'usb', label: 'Microfone USB' }]);
+  m.inst.iniciar = vi.fn().mockResolvedValue(undefined);
+  m.inst.pausar = vi.fn();
+  m.inst.retomar = vi.fn().mockResolvedValue(undefined);
+  m.inst.encerrar = vi.fn().mockResolvedValue({ duracaoSeg: 120 });
+});
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+describe('Gravacao', () => {
+  it('mostra o lembrete e lista os microfones', async () => {
+    render(<Gravacao id="r1" />);
+    expect(await screen.findByText(/Avise os participantes de que a reunião será gravada/)).toBeTruthy();
+    expect(await screen.findByText('Microfone USB')).toBeTruthy();
+  });
+
+  it('Entendi, iniciar começa a gravar, grava horaInicio e estado gravando', async () => {
+    await iniciarGravacao();
+    expect(m.inst.opts.posicaoInicial).toEqual({ indice: 3, segmento: 1, inicioSeg: 90 });
+    const r = ultimoSalvo();
+    expect(r.estado).toBe('gravando');
+    expect(r.ficha.horaInicio).toMatch(/^\d\d:\d\d$/);
+  });
+
+  it('Pausar e Retomar atualizam o estado', async () => {
+    await iniciarGravacao();
+    fireEvent.click(screen.getByText('Pausar'));
+    await screen.findByText('Retomar');
+    expect(ultimoSalvo().estado).toBe('pausada');
+    fireEvent.click(screen.getByText('Retomar'));
+    await screen.findByText('Pausar');
+    expect(m.inst.retomar).toHaveBeenCalled();
+    expect(ultimoSalvo().estado).toBe('gravando');
+  });
+
+  it('Marcar momento salva a duração atual em marcacoes', async () => {
+    await iniciarGravacao();
+    fireEvent.click(screen.getByText('Marcar momento'));
+    await waitFor(() => expect(ultimoSalvo().marcacoes).toEqual([42]));
+  });
+
+  it('Encerrar pede confirmação e só salva gravada depois de confirmar', async () => {
+    await iniciarGravacao();
+    m.salvarReuniao.mockClear();
+    fireEvent.click(screen.getByText('Encerrar'));
+    expect(await screen.findByText(/Encerrar a reunião\?/)).toBeTruthy();
+    expect(m.inst.encerrar).not.toHaveBeenCalled();
+    expect(m.salvarReuniao).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('Sim, encerrar'));
+    await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/processar'));
+    const r = ultimoSalvo();
+    expect(r.estado).toBe('gravada');
+    expect(r.duracaoSeg).toBe(120);
+    expect(r.ficha.horaFim).toMatch(/^\d\d:\d\d$/);
+  });
+
+  it('cancelar a confirmação mantém a gravação', async () => {
+    await iniciarGravacao();
+    fireEvent.click(screen.getByText('Encerrar'));
+    fireEvent.click(await screen.findByText('Continuar gravando'));
+    expect(m.inst.encerrar).not.toHaveBeenCalled();
+    expect(screen.queryByText(/Encerrar a reunião\?/)).toBeNull();
+  });
+
+  it('eventos do gravador mostram a faixa vermelha em pt-BR', async () => {
+    await iniciarGravacao();
+    act(() => m.inst.opts.aoEvento('wakelock_perdido'));
+    expect(await screen.findByText('O app saiu da tela. Mantenha-o aberto e com a tela ligada para não perder a gravação.')).toBeTruthy();
+    act(() => m.inst.opts.aoEvento('erro'));
+    expect(await screen.findByText('Erro na gravação. O que já foi gravado está salvo.')).toBeTruthy();
+  });
+
+  it('microfone desconectado pausa e mostra o aviso', async () => {
+    await iniciarGravacao();
+    act(() => m.inst.opts.aoEvento('microfone_desconectado'));
+    expect(await screen.findByText('O microfone foi desconectado. Escolha outro microfone e toque em Retomar.')).toBeTruthy();
+    await screen.findByText('Retomar');
+    await waitFor(() => expect(ultimoSalvo().estado).toBe('pausada'));
+  });
+
+  it('avisa em iOS', async () => {
+    const original = navigator.userAgent;
+    Object.defineProperty(navigator, 'userAgent', { value: 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0)', configurable: true });
+    render(<Gravacao id="r1" />);
+    expect(await screen.findByText(/Gravações longas não são garantidas neste aparelho/)).toBeTruthy();
+    Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true });
+  });
+});
