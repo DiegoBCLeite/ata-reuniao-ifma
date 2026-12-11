@@ -8,6 +8,10 @@ import type { Ausente, Pessoa, Transcricao } from '../domain/types';
  */
 export const IGNORADO = '';
 
+/** Chave de comparação de nomes: sem diferença de maiúsculas nem de espaços extras. */
+const chave = (n: string) => n.trim().replace(/\s+/g, ' ').toLowerCase();
+const mesmoNome = (a: string, b: string) => chave(a) === chave(b);
+
 /** Confirma o nome de um falante inteiro; `null` = ignorar ruído. */
 export function aplicarNome(t: Transcricao, falanteId: string, nome: string | null): Transcricao {
   const valor = nome === null ? IGNORADO : nome.trim();
@@ -18,7 +22,7 @@ export function aplicarNome(t: Transcricao, falanteId: string, nome: string | nu
 export function reatribuirSegmento(t: Transcricao, segmentoId: string, nome: string | null): Transcricao {
   const valor = nome === null ? IGNORADO : nome.trim();
   let falantes = t.falantes;
-  let alvo = falantes.find((f) => f.nomeConfirmado === valor);
+  let alvo = falantes.find((f) => f.nomeConfirmado !== undefined && mesmoNome(f.nomeConfirmado, valor));
   if (!alvo) {
     let n = falantes.length + 1;
     while (falantes.some((f) => f.id === `F${n}`)) n++;
@@ -38,7 +42,7 @@ function nomesComFala(t: Transcricao): string[] {
   const nomes: string[] = [];
   for (const s of t.segmentos) {
     const n = nomePorId.get(s.falanteId);
-    if (n && !nomes.includes(n)) nomes.push(n);
+    if (n && !nomes.some((x) => mesmoNome(x, n))) nomes.push(n);
   }
   return nomes;
 }
@@ -46,9 +50,9 @@ function nomesComFala(t: Transcricao): string[] {
 /** Convocados que falaram (com função/identificador) na ordem da convocação, depois "outras pessoas". */
 export function calcularPresentes(t: Transcricao, convocados: Pessoa[]): Pessoa[] {
   const nomes = nomesComFala(t);
-  const deConvocados = convocados.filter((c) => nomes.includes(c.nome));
+  const deConvocados = convocados.filter((c) => nomes.some((n) => mesmoNome(n, c.nome)));
   const outros = nomes
-    .filter((n) => !convocados.some((c) => c.nome === n))
+    .filter((n) => !convocados.some((c) => mesmoNome(c.nome, n)))
     .map((nome): Pessoa => ({ nome, funcao: '' }));
   return [...deConvocados, ...outros];
 }
@@ -56,7 +60,7 @@ export function calcularPresentes(t: Transcricao, convocados: Pessoa[]): Pessoa[
 /** Convocados sem nenhum segmento confirmado. */
 export function sugerirAusentes(t: Transcricao, convocados: Pessoa[]): Ausente[] {
   const nomes = nomesComFala(t);
-  return convocados.filter((c) => !nomes.includes(c.nome)).map((pessoa) => ({ pessoa, motivo: 'Ausente' }));
+  return convocados.filter((c) => !nomes.some((n) => mesmoNome(n, c.nome))).map((pessoa) => ({ pessoa, motivo: 'Ausente' }));
 }
 
 /** Todo falante tem nome confirmado ou foi ignorado. */

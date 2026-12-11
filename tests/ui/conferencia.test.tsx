@@ -136,3 +136,44 @@ describe('Processamento', () => {
     expect(salvo.estado).toBe('transcrita');
   });
 });
+
+describe('Processamento (persistência)', () => {
+  it('aoSalvarParcial grava transcricaoParcial na reunião', async () => {
+    db.obterReuniao.mockResolvedValue(reuniaoBase());
+    ia.transcreverReuniao.mockImplementation(async (_r, _c, _p, aoSalvar) => {
+      await aoSalvar({ blocosConcluidos: 2, dados: { x: 1 } });
+      return trans();
+    });
+    render(<Processamento id="r1" />);
+    await screen.findByText('Gerar ata');
+    const parcial = db.salvarReuniao.mock.calls.map((c) => c[0] as Reuniao).find((r) => r.transcricaoParcial);
+    expect(parcial?.transcricaoParcial).toEqual({ blocosConcluidos: 2, dados: { x: 1 } });
+  });
+
+  it('transcrição existente pula transcreverReuniao', async () => {
+    db.obterReuniao.mockResolvedValue(reuniaoBase({ transcricao: trans(), estado: 'transcrita' }));
+    render(<Processamento id="r1" />);
+    await screen.findByText('Gerar ata');
+    expect(ia.transcreverReuniao).not.toHaveBeenCalled();
+  });
+});
+
+describe('conferencia (nomes e órfãos)', () => {
+  it('compara nomes sem diferença de maiúsculas/espaços', () => {
+    let t = aplicarNome(trans(), 'F1', '  ana  ');
+    t = aplicarNome(t, 'F2', 'BRUNO');
+    expect(calcularPresentes(t, convocados)).toEqual([convocados[0], convocados[1]]);
+    expect(sugerirAusentes(t, convocados).map((a) => a.pessoa.nome)).toEqual(['Júlia']);
+    const r = reatribuirSegmento(t, 's3', 'ana');
+    expect(r.falantes).toHaveLength(2); // reaproveitou o falante "ana"
+    expect(r.segmentos[2].falanteId).toBe('F1');
+  });
+
+  it('reatribuir descarta falante órfão sem decisão', () => {
+    const t = aplicarNome(trans(), 'F1', 'Ana'); // F2 sem nome, tem s2 e s3
+    let r = reatribuirSegmento(t, 's2', 'Ana');
+    expect(r.falantes.map((f) => f.id)).toEqual(['F1', 'F2']);
+    r = reatribuirSegmento(r, 's3', 'Ana');
+    expect(r.falantes.map((f) => f.id)).toEqual(['F1']);
+  });
+});

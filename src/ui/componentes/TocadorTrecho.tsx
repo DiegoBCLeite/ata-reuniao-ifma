@@ -20,6 +20,7 @@ export function useTocadorTrecho(reuniaoId: string) {
     return () => {
       a.pause();
       audio.current = null;
+      segmentos.current = null;
       urls.current.forEach((u) => URL.revokeObjectURL(u));
       urls.current.clear();
     };
@@ -28,7 +29,7 @@ export function useTocadorTrecho(reuniaoId: string) {
   return async (inicio: number, fim: number): Promise<void> => {
     const a = audio.current;
     if (!a) return;
-    segmentos.current ??= await obterSegmentosAudio(reuniaoId);
+    segmentos.current ??= (await obterSegmentosAudio(reuniaoId)).slice().sort((x, y) => x.inicioSeg - y.inicioSeg);
     const lista = segmentos.current;
     const seg = [...lista].reverse().find((s) => s.inicioSeg <= inicio) ?? lista[0];
     if (!seg) return;
