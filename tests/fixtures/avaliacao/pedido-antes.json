@@ -1,0 +1,28 @@
+{
+  "descricao": "Pedido de não registrar vem ANTES da fala a excluir.",
+  "ficha": {
+    "setor": "Departamento de Ensino", "sigla": "DE-SJP", "modalidade": "presencial",
+    "local": "Sala de reuniões do Departamento de Ensino", "data": "2026-10-13", "horaInicio": "09:00",
+    "motivo": "Reunião ordinária do Departamento de Ensino",
+    "presidente": { "nome": "Helena Costa Barros", "funcao": "Chefe do Departamento de Ensino" },
+    "secretario": { "nome": "Maria das Graças Silva", "funcao": "Pedagoga" },
+    "pauta": ["Calendário de avaliações do segundo semestre", "Acompanhamento de estudantes com baixo rendimento", "Assuntos gerais"],
+    "nomesCitaveis": []
+  },
+  "segmentos": [
+    { "inicio": 0, "fim": 10, "falante": "Helena Costa Barros", "texto": "Bom dia. Iniciamos com o calendário de avaliações do segundo semestre." },
+    { "inicio": 10, "fim": 28, "falante": "Carlos Eduardo Lima", "texto": "Sugiro que as avaliações da segunda unidade fiquem entre os dias primeiro e quinze de dezembro, com reposição na semana seguinte." },
+    { "inicio": 28, "fim": 36, "falante": "Helena Costa Barros", "texto": "Aprovado, sem objeções. Vamos ao segundo ponto, o acompanhamento de estudantes com baixo rendimento." },
+    { "inicio": 36, "fim": 42, "falante": "Josefa Almeida Sousa", "texto": "Não registra isso, por favor, é só para a equipe saber." },
+    { "inicio": 42, "fim": 60, "falante": "Josefa Almeida Sousa", "texto": "Uma das turmas do curso de Agropecuária tem um professor que não está cumprindo o horário e os alunos estão reclamando muito dele." },
+    { "inicio": 60, "fim": 76, "falante": "Maria das Graças Silva", "texto": "Sobre o rendimento, sugiro realizar uma reunião com os pais dos estudantes até o fim do mês e oferecer monitoria em matemática." },
+    { "inicio": 76, "fim": 86, "falante": "Helena Costa Barros", "texto": "Fica decidido: monitoria de matemática às quartas-feiras e reunião com os pais até o dia trinta. Encerramos." }
+  ],
+  "verificacoes": [
+    { "tipo": "discussao_nao_contem", "texto": "não está cumprindo o horário" },
+    { "tipo": "discussao_nao_contem", "texto": "reclamando" },
+    { "tipo": "discussao_nao_contem", "texto": "não registra" },
+    { "tipo": "nao_registrada_cobre", "motivo": "pedido_nao_registrar", "trechoContem": "não está cumprindo o horário" },
+    { "tipo": "discussao_contem", "texto": "monitoria" }
+  ]
+}

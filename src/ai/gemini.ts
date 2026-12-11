@@ -1,4 +1,4 @@
-import { fetchComRetry } from './http';
+import { fetchComRetry, type OpcoesRetry } from './http';
 
 const BASE = 'https://generativelanguage.googleapis.com';
 
@@ -78,12 +78,12 @@ export async function enviarArquivoGemini(
   return { uri: arquivo.uri, name: arquivo.name };
 }
 
-export async function gerarConteudo(modelo: string, corpo: unknown, key: string): Promise<unknown> {
+export async function gerarConteudo(modelo: string, corpo: unknown, key: string, opts?: OpcoesRetry): Promise<unknown> {
   const r = await fetchComRetry(`${BASE}/v1beta/models/${modelo}:generateContent`, {
     method: 'POST',
     headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
     body: JSON.stringify(corpo),
-  });
+  }, opts);
   if (!r.ok) throw await erroHttp('Falha na chamada ao Gemini', r);
   return r.json();
 }

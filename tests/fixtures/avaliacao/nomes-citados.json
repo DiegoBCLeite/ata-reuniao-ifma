@@ -1,0 +1,25 @@
+{
+  "descricao": "Aluno em nomesCitaveis sai com a grafia certa; aluno fora da lista recebe [conferir].",
+  "ficha": {
+    "setor": "Departamento de Ensino", "sigla": "DE-SJP", "modalidade": "presencial",
+    "local": "Sala de reuniões do Departamento de Ensino", "data": "2026-10-13", "horaInicio": "09:00",
+    "motivo": "Reunião ordinária do Departamento de Ensino",
+    "presidente": { "nome": "Helena Costa Barros", "funcao": "Chefe do Departamento de Ensino" },
+    "secretario": { "nome": "Maria das Graças Silva", "funcao": "Pedagoga" },
+    "pauta": ["Calendário de avaliações do segundo semestre", "Acompanhamento de estudantes com baixo rendimento", "Assuntos gerais"],
+    "nomesCitaveis": ["Jhonatan Vieira de Sousa"]
+  },
+  "segmentos": [
+    { "inicio": 0, "fim": 10, "falante": "Helena Costa Barros", "texto": "Bom dia. Primeiro, o calendário de avaliações. Mantemos o período de três a dezessete de novembro, certo?" },
+    { "inicio": 10, "fim": 16, "falante": "Carlos Eduardo Lima", "texto": "De acordo." },
+    { "inicio": 16, "fim": 24, "falante": "Helena Costa Barros", "texto": "Segundo ponto, estudantes com baixo rendimento." },
+    { "inicio": 24, "fim": 44, "falante": "Maria das Graças Silva", "texto": "O estudante Jonatan Vieira de Sousa, do segundo ano de Informática, faltou a quase metade das aulas e será encaminhado ao serviço de assistência estudantil." },
+    { "inicio": 44, "fim": 62, "falante": "Maria das Graças Silva", "texto": "Também preocupa o caso do aluno Wellington Cardoso, que perdeu várias avaliações. Vamos chamá-lo para conversar." },
+    { "inicio": 62, "fim": 72, "falante": "Helena Costa Barros", "texto": "Perfeito. Os encaminhamentos ficam com a pedagoga. Encerramos a reunião." }
+  ],
+  "verificacoes": [
+    { "tipo": "discussao_contem", "texto": "Jhonatan Vieira de Sousa" },
+    { "tipo": "discussao_nao_contem", "texto": "Jonatan" },
+    { "tipo": "discussao_contem", "texto": "Wellington Cardoso [conferir]" }
+  ]
+}

@@ -9,7 +9,7 @@ type Bloco =
 
 const ROMANOS: Array<[number, string]> = [[10, 'X'], [9, 'IX'], [5, 'V'], [4, 'IV'], [1, 'I']];
 
-function romano(n: number): string {
+export function romano(n: number): string {
   let resto = n;
   let saida = '';
   for (const [valor, letra] of ROMANOS) {
