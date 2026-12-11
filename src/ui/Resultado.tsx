@@ -62,11 +62,13 @@ export function Resultado({ id }: { id: string }) {
     return () => { cancelado = true; };
   }, [id, tentativa]);
 
-  /** Grava a reunião e a mostra na tela. */
+  /** Grava a reunião e a mostra na tela; falha ao gravar vira aviso (o texto segue na tela). */
   const aplicar = (r: Reuniao) => {
     atual.current = r;
     setReuniao(r);
-    void salvarReuniao(r);
+    salvarReuniao(r).catch(() => {
+      if (vivo.current) setAviso({ tipo: 'erro', texto: 'A edição não foi salva no aparelho — copie o texto da ata por segurança.' });
+    });
   };
   /** Reunião mais recente, já com a edição do editor que ainda esperava o debounce. */
   const lerAtual = (): Reuniao => { editor.current?.descarregar(); return atual.current!; };
@@ -132,7 +134,8 @@ export function Resultado({ id }: { id: string }) {
     try {
       const cfg = await obterConfig();
       const rascunho = await redigirAta(r, cfg);
-      const { ataHtmlEditada: _descartada, ...resto } = r;
+      // parte da reunião mais recente (nada muda durante a regeração; a edição manual é descartada)
+      const { ataHtmlEditada: _descartada, falantesAlterados: _avisado, ...resto } = atual.current ?? r;
       editor.current?.cancelar(); // a limpeza do editor antigo não pode regravar o HTML velho
       aplicar({ ...resto, rascunho, estado: 'redigida' });
       setVersao((v) => v + 1);
@@ -146,6 +149,7 @@ export function Resultado({ id }: { id: string }) {
   };
 
   const aplicarDados = (a: AlteracaoDados) => {
+    if (regerandoRef.current) return;
     const r = lerAtual();
     if (!podeDescartar(r)) return;
     const { ataHtmlEditada: _descartada, ...resto } = r;
@@ -159,6 +163,7 @@ export function Resultado({ id }: { id: string }) {
   };
 
   const moverFala = (idx: number) => {
+    if (regerandoRef.current) return;
     const r = lerAtual();
     if (!podeDescartar(r)) return;
     aplicar(moverParaAta(r, idx));
@@ -199,9 +204,19 @@ export function Resultado({ id }: { id: string }) {
         </div>
       )}
 
+      {reuniao.falantesAlterados && (
+        <div class="banner" role="alert">
+          <p>Nomes alterados — regenere a ata.</p>
+          <button type="button" class="primario" disabled={regerando} onClick={regenerar}>Regenerar</button>
+        </div>
+      )}
+
       {aba === 'ata' ? (
         <section>
-          <DadosReuniao reuniao={reuniao} aoAplicar={aplicarDados} />
+          {reuniao.transcricao?.origem === 'gemini' && (
+            <p><a href={`#/reuniao/${id}/processar`}>Corrigir falantes</a></p>
+          )}
+          <DadosReuniao reuniao={reuniao} aoAplicar={aplicarDados} desabilitado={regerando} />
           <div class="acoes">
             <button type="button" class="primario" onClick={copiarSuap}>Copiar para o SUAP</button>
             <button type="button" class="secundario" onClick={baixarDocx}>Baixar DOCX</button>
@@ -213,7 +228,7 @@ export function Resultado({ id }: { id: string }) {
             aoMudar={salvarEdicao} aoPronto={(m) => { editor.current = m; }} />
         </section>
       ) : (
-        <NaoRegistradasLista lista={rascunho.naoRegistradas} tocar={tocar} aoMover={moverFala} />
+        <NaoRegistradasLista lista={rascunho.naoRegistradas} tocar={tocar} aoMover={moverFala} desabilitado={regerando} />
       )}
     </main>
   );

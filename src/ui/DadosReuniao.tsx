@@ -5,7 +5,9 @@ export type AlteracaoDados = { presentes: Pessoa[]; ausentes: Ausente[]; horaIni
 const val = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
 /** Seção recolhível para corrigir horários, presentes e ausentes. Só altera a reunião ao aplicar. */
-export function DadosReuniao({ reuniao, aoAplicar }: { reuniao: Reuniao; aoAplicar(a: AlteracaoDados): void }) {
+export function DadosReuniao({ reuniao, aoAplicar, desabilitado }: {
+  reuniao: Reuniao; aoAplicar(a: AlteracaoDados): void; desabilitado?: boolean;
+}) {
   const [presentes, setPresentes] = useState<Pessoa[]>(reuniao.presentes);
   const [ausentes, setAusentes] = useState<Ausente[]>(reuniao.ausentes);
   const [horaInicio, setHoraInicio] = useState(reuniao.ficha.horaInicio ?? '');
@@ -57,7 +59,8 @@ export function DadosReuniao({ reuniao, aoAplicar }: { reuniao: Reuniao; aoAplic
           onClick={() => setAusentes([...ausentes, { pessoa: { nome: '', funcao: '' }, motivo: 'Ausente' }])}>Adicionar ausente</button>
       </fieldset>
 
-      <button type="button" class="primario" onClick={() => aoAplicar({
+      <button type="button" class="primario" disabled={desabilitado}
+        title={desabilitado ? 'Aguarde a ata ser regenerada.' : undefined} onClick={() => aoAplicar({
         presentes, ausentes, horaInicio: horaInicio || undefined, horaFim: horaFim || undefined,
       })}>Aplicar alterações</button>
     </details>

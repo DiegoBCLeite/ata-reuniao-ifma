@@ -2,8 +2,9 @@ import type { NaoRegistrada } from '../domain/types';
 import { BotaoTrecho } from './componentes/TocadorTrecho';
 import { rotuloMotivo, tempo } from './resultadoUtil';
 
-export function NaoRegistradasLista({ lista, tocar, aoMover }: {
+export function NaoRegistradasLista({ lista, tocar, aoMover, desabilitado }: {
   lista: NaoRegistrada[];
+  desabilitado?: boolean;
   tocar(inicio: number, fim: number): Promise<void>;
   aoMover(idx: number): void;
 }) {
@@ -20,7 +21,7 @@ export function NaoRegistradasLista({ lista, tocar, aoMover }: {
           <p>{n.resumo}</p>
           <blockquote class="trecho">“{n.trechoOriginal}”</blockquote>
           <BotaoTrecho inicio={n.inicio} fim={n.fim} tocar={tocar} />
-          <button type="button" class="primario" onClick={() => aoMover(i)}>Mover para a ata</button>
+          <button type="button" class="primario" disabled={desabilitado} onClick={() => aoMover(i)}>Mover para a ata</button>
         </article>
       ))}
     </div>

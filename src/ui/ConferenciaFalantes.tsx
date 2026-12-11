@@ -40,7 +40,9 @@ export function ConferenciaFalantes({ reuniao, transcricao }: { reuniao: Reuniao
   const [t, setT] = useState<Transcricao>(transcricao);
   const [aba, setAba] = useState<'falantes' | 'transcricao'>('falantes');
   const convocados = reuniao.ficha.convocados;
-  const [editadas, setEditadas] = useState<Record<string, Partial<Ausente> & { presente?: boolean }>>({});
+  // ao voltar da ata para corrigir, os motivos de ausência já informados são mantidos
+  const [editadas, setEditadas] = useState<Record<string, Partial<Ausente> & { presente?: boolean }>>(
+    () => Object.fromEntries(reuniao.ausentes.map((a) => [a.pessoa.nome, { motivo: a.motivo }])));
   const tocar = useTocadorTrecho(reuniao.id);
 
   const extras = [...new Set(t.falantes.map((f) => f.nomeConfirmado).filter((n): n is string => !!n))]
@@ -54,7 +56,17 @@ export function ConferenciaFalantes({ reuniao, transcricao }: { reuniao: Reuniao
 
   const gerar = async () => {
     const presentes = [...calcularPresentes(t, convocados), ...marcadosPresentes];
-    await salvarReuniao({ ...reuniao, transcricao: t, presentes, ausentes, estado: 'conferida' });
+    if (reuniao.rascunho) {
+      // a ata já existe: guarda o rascunho (e a edição manual) e avisa no Resultado que é preciso regenerar
+      const mudou = JSON.stringify([reuniao.transcricao, reuniao.presentes, reuniao.ausentes])
+        !== JSON.stringify([t, presentes, ausentes]);
+      await salvarReuniao({
+        ...reuniao, transcricao: t, presentes, ausentes, estado: 'redigida',
+        falantesAlterados: reuniao.falantesAlterados || mudou || undefined,
+      });
+    } else {
+      await salvarReuniao({ ...reuniao, transcricao: t, presentes, ausentes, estado: 'conferida' });
+    }
     navegar(`/reuniao/${reuniao.id}/resultado`);
   };
 

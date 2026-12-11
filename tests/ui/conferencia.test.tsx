@@ -213,3 +213,26 @@ describe('Processamento (cancelamento e corrida)', () => {
     expect(db.salvarReuniao).not.toHaveBeenCalled();
   });
 });
+
+describe('Conferência depois da ata pronta', () => {
+  it('Gerar ata mantém o rascunho e o estado redigida e marca falantesAlterados', async () => {
+    const rascunho = { discussao: 'x', encaminhamentos: [], naoRegistradas: [] };
+    db.obterReuniao.mockResolvedValue(reuniaoBase({
+      transcricao: aplicarNome(aplicarNome(trans(), 'F1', 'Ana'), 'F2', 'Bruno'), estado: 'redigida', rascunho,
+      ataHtmlEditada: '<p>minha</p>',
+      ausentes: [{ pessoa: convocados[2], motivo: 'Férias' }],
+    }));
+    render(<Processamento id="r1" />);
+    await screen.findByText('Gerar ata');
+    expect((screen.getByLabelText('Motivo da ausência de Júlia') as HTMLInputElement).value).toBe('Férias');
+    fireEvent.change(screen.getByLabelText('Nome do falante F2'), { target: { value: 'Júlia' } });
+    fireEvent.click(screen.getByText('Gerar ata'));
+    await waitFor(() => expect(db.salvarReuniao).toHaveBeenCalled());
+    const salvo = db.salvarReuniao.mock.calls.at(-1)![0] as Reuniao;
+    expect(salvo.estado).toBe('redigida');
+    expect(salvo.rascunho).toEqual(rascunho);
+    expect(salvo.ataHtmlEditada).toBe('<p>minha</p>');
+    expect(salvo.falantesAlterados).toBe(true);
+    expect(salvo.presentes.map((p) => p.nome)).toEqual(['Ana', 'Júlia']);
+  });
+});

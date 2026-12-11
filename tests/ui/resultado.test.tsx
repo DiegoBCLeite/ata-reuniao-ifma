@@ -301,3 +301,43 @@ describe('Resultado: editor durante a regeneração', () => {
     expect(document.querySelector('.editor-ata')!.innerHTML).not.toContain('DIGITADO');
   });
 });
+
+describe('Resultado - revisão final', () => {
+  it('falha ao salvar a edição mostra aviso para copiar o texto', async () => {
+    db.obterReuniao.mockResolvedValue(pronta());
+    db.salvarReuniao.mockRejectedValue(new Error('QuotaExceededError'));
+    render(<Resultado id="r1" />);
+    fireEvent.click(await screen.findByRole('tab', { name: /Falas não registradas/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Mover para a ata' })[0]);
+    expect(await screen.findByText('A edição não foi salva no aparelho — copie o texto da ata por segurança.')).toBeTruthy();
+  });
+
+  it('durante a regeração, Aplicar alterações e Mover para a ata ficam desabilitados', async () => {
+    db.obterReuniao.mockResolvedValue(pronta());
+    ia.redigirAta.mockReturnValue(new Promise(() => {}));
+    render(<Resultado id="r1" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Regenerar ata' }));
+    await screen.findByText('Redigindo a ata…');
+    expect((screen.getByRole('button', { name: 'Aplicar alterações' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('tab', { name: /Falas não registradas/ }));
+    for (const b of screen.getAllByRole('button', { name: 'Mover para a ata' })) expect((b as HTMLButtonElement).disabled).toBe(true);
+  });
+
+  it('link "Corrigir falantes" volta à conferência', async () => {
+    db.obterReuniao.mockResolvedValue(pronta());
+    render(<Resultado id="r1" />);
+    const link = await screen.findByText('Corrigir falantes');
+    expect(link.getAttribute('href')).toBe('#/reuniao/r1/processar');
+  });
+
+  it('nomes alterados na conferência: banner pede para regenerar e some depois', async () => {
+    db.obterReuniao.mockResolvedValue(pronta({ falantesAlterados: true }));
+    ia.redigirAta.mockResolvedValue(rasc());
+    render(<Resultado id="r1" />);
+    await screen.findByText('Nomes alterados — regenere a ata.');
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerar' }));
+    await waitFor(() => expect(ia.redigirAta).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(screen.queryByText('Nomes alterados — regenere a ata.')).toBeNull());
+    expect(ultimaSalva().falantesAlterados).toBeUndefined();
+  });
+});

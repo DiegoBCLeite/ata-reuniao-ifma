@@ -82,3 +82,73 @@ describe('PlanoB', () => {
     await screen.findByRole('button', { name: 'Copiar pacote' });
   });
 });
+
+describe('PlanoB - revisão final', () => {
+  const gemini = {
+    origem: 'gemini' as const,
+    falantes: [{ id: 'F1', confianca: 'alta' as const, nomeConfirmado: 'Ana' }],
+    segmentos: [{ id: 's1', inicio: 0, fim: 5, falanteId: 'F1', texto: 'Bom dia.' }],
+  };
+
+  it('transcrição do Gemini já conferida: não chama a Groq e mantém presentes/ausentes', async () => {
+    const presentes = [reuniaoExemplo.ficha.convocados[0]];
+    const ausentes = [{ pessoa: reuniaoExemplo.ficha.convocados[1], motivo: 'Férias' }];
+    db.obterReuniao.mockResolvedValue({ ...base(), transcricao: gemini, estado: 'conferida', presentes, ausentes });
+    render(<PlanoB id="r1" />);
+    await screen.findByRole('button', { name: 'Copiar pacote' });
+    expect(groq.transcreverGroq).not.toHaveBeenCalled();
+    expect(screen.queryByText('3. Confira as presenças')).toBeNull();
+    fireEvent.input(screen.getByLabelText('Cole aqui a resposta do Claude'), { target: { value: RESP } });
+    fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/resultado'));
+    const salva = db.salvarReuniao.mock.calls.at(-1)![0] as Reuniao;
+    expect(salva.transcricao).toEqual(gemini);
+    expect(salva.presentes).toEqual(presentes);
+    expect(salva.ausentes).toEqual(ausentes);
+  });
+
+  it('transcrição da Groq: a lista de convocados decide presentes e ausentes (com motivo)', async () => {
+    db.obterReuniao.mockResolvedValue({ ...base(), transcricao, estado: 'transcrita', ausentes: [] });
+    render(<PlanoB id="r1" />);
+    await screen.findByText('3. Confira as presenças');
+    const [primeiro, segundo] = reuniaoExemplo.ficha.convocados;
+    fireEvent.click(screen.getByLabelText(`${segundo.nome} — presente`));
+    fireEvent.input(await screen.findByLabelText(`Motivo da ausência de ${segundo.nome}`), { target: { value: 'Licença' } });
+    fireEvent.input(screen.getByLabelText('Cole aqui a resposta do Claude'), { target: { value: RESP } });
+    fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }));
+    await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/resultado'));
+    const salva = db.salvarReuniao.mock.calls.at(-1)![0] as Reuniao;
+    expect(salva.presentes).toContainEqual(primeiro);
+    expect(salva.presentes).not.toContainEqual(segundo);
+    expect(salva.ausentes).toEqual([{ pessoa: segundo, motivo: 'Licença' }]);
+  });
+
+  it('não sobrescreve a edição manual sem confirmar', async () => {
+    db.obterReuniao.mockResolvedValue({ ...base(), transcricao, estado: 'redigida', ataHtmlEditada: '<p>minha</p>' });
+    const conf = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<PlanoB id="r1" />);
+    fireEvent.input(await screen.findByLabelText('Cole aqui a resposta do Claude'), { target: { value: RESP } });
+    fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }));
+    await waitFor(() => expect(conf).toHaveBeenCalled());
+    expect(db.salvarReuniao).not.toHaveBeenCalled();
+    conf.mockRestore();
+  });
+
+  it('sair da tela cancela a transcrição da Groq', async () => {
+    db.obterReuniao.mockResolvedValue(base());
+    let sinal: AbortSignal | undefined;
+    groq.transcreverGroq.mockImplementation((_r, _c, _p, o?: { sinal?: AbortSignal }) => { sinal = o?.sinal; return new Promise(() => {}); });
+    render(<PlanoB id="r1" />);
+    await waitFor(() => expect(sinal).toBeDefined());
+    cleanup();
+    await waitFor(() => expect(sinal!.aborted).toBe(true));
+  });
+
+  it('erro da Groq usa o texto da Groq, não o do Gemini', async () => {
+    const { ErroCota } = await import('../../src/ai/http');
+    db.obterReuniao.mockResolvedValue(base());
+    groq.transcreverGroq.mockRejectedValue(new ErroCota('Groq'));
+    render(<PlanoB id="r1" />);
+    expect(await screen.findByText(/A cota da Groq acabou/)).toBeTruthy();
+  });
+});

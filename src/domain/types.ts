@@ -19,6 +19,8 @@ export type EstadoReuniao = 'ficha' | 'gravando' | 'pausada' | 'gravada' | 'tran
 export type Reuniao = { id: string; criadaEm: number; estado: EstadoReuniao; ficha: Ficha;
   presentes: Pessoa[]; ausentes: Ausente[]; transcricao?: Transcricao; rascunho?: Rascunho;
   ataHtmlEditada?: string; marcacoes: number[]; duracaoSeg: number;
+  /** A conferência de falantes mudou depois que a ata foi redigida: o texto precisa ser regenerado. */
+  falantesAlterados?: boolean;
   transcricaoParcial?: { blocosConcluidos: number; dados: unknown } };  // retomada da Tarefa 7
 export type Grupo = { id: string; nome: string; base: Partial<Ficha> };
 export type Config = { geminiKey?: string; groqKey?: string; modeloTranscricao: string;
