@@ -1,5 +1,5 @@
 import type { Reuniao, Rascunho, Pessoa } from '../domain/types';
-import { horaPorExtenso } from '../domain/extenso';
+import { dataPorExtenso, horaPorExtenso } from '../domain/extenso';
 
 /** Blocos intermediários: o mesmo conteúdo é renderizado em HTML e em texto. */
 type Trecho = { negrito?: boolean; texto: string };
@@ -30,6 +30,30 @@ function dataBr(iso: string): string {
 
 function pessoaComFuncao(p: Pessoa): string {
   return p.funcao ? `${p.nome} – ${p.funcao}` : p.nome;
+}
+
+const INSTITUICAO = 'Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos';
+
+/** Frase de abertura gerada a partir da ficha: muda junto com a data e o horário inicial. */
+export function aberturaAta(f: Reuniao['ficha']): string {
+  const data = f.data ? dataPorExtenso(f.data) : 'aos [conferir]';
+  const hora = f.horaInicio ? horaPorExtenso(f.horaInicio) : '[conferir]';
+  const onde = f.modalidade === 'webconferencia' ? `por webconferência, no âmbito do ${INSTITUICAO}` : `no ${INSTITUICAO}`;
+  const frase = `${data}, às ${hora}, ${onde}, reuniram-se os participantes listados nesta ata para tratar da pauta.`;
+  return frase.charAt(0).toUpperCase() + frase.slice(1);
+}
+
+/**
+ * Tira do início da discussão uma abertura com data/hora escrita pela IA (rascunhos antigos ou
+ * modelo que não seguiu a instrução), para não duplicar a abertura gerada pelo sistema.
+ */
+function semAberturaDaIA(paragrafo: string): string {
+  return paragrafo.replace(/^\s*Aos?\s[^.]*?\bdo ano de\b[^.]*?\b(?:reuniram-se|realizou-se)\b[^.]*\.\s*/i, '');
+}
+
+/** "Fulano, Função": partes vazias ficam de fora. */
+function nomeEFuncao(p: Pessoa): string {
+  return [p.nome, p.funcao].map((s) => s?.trim()).filter(Boolean).join(', ');
 }
 
 function numero(i: number): string {
@@ -83,6 +107,9 @@ function blocos(r: Reuniao, rasc: Rascunho): Bloco[] {
   linha([{ texto: listaRomana(f.pauta) }], { justificado: true });
 
   const paragrafos = rasc.discussao.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
+  // a abertura entra no mesmo parágrafo que o início da discussão, como nas atas reais
+  const primeiro = paragrafos.length ? semAberturaDaIA(paragrafos[0]) : '';
+  paragrafos.splice(0, paragrafos.length ? 1 : 0, [aberturaAta(f), primeiro].filter(Boolean).join(' '));
   if (f.opcoes.discussaoEncaminhamentosJuntos) {
     titulo(`${n++}) DISCUSSÃO E ENCAMINHAMENTOS`);
     paragrafos.forEach(p => linha([{ texto: p }], { justificado: true }));
@@ -95,13 +122,19 @@ function blocos(r: Reuniao, rasc: Rascunho): Bloco[] {
   }
 
   const hora = f.horaFim ? horaPorExtenso(f.horaFim) : '[conferir]';
-  linha([{ texto: `Nada mais havendo a tratar, a reunião foi encerrada às ${hora}, e eu, ${f.secretario.nome}, ${f.secretario.funcao}, lavrei a presente ata, que, após lida e aprovada, será assinada por mim e pelos demais participantes.` }], { justificado: true });
+  const secretario = nomeEFuncao(f.secretario);
+  linha([{ texto: `Nada mais havendo a tratar, a reunião foi encerrada às ${hora}, e eu${secretario ? `, ${secretario},` : ''} lavrei a presente ata, que, após lida e aprovada, será assinada por mim e pelos demais participantes.` }], { justificado: true });
   linha([{ texto: '(assinado eletronicamente)' }], { centro: true });
   return out;
 }
 
 function esc(s: string): string {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Escapa e preserva espaços seguidos (o "(   )" da modalidade não pode colapsar no HTML). */
+function escTexto(s: string): string {
+  return esc(s).replace(/ {2,}/g, (m) => '&nbsp;'.repeat(m.length));
 }
 
 const CELULA = 'border:1px solid #000;padding:4px;';
@@ -116,7 +149,7 @@ export function montarAtaHtml(r: Reuniao, rasc: Rascunho): string {
   return blocos(r, rasc).map(b => {
     if (b.tipo === 'tabela') return tabelaHtml(b.cabecalho, b.linhas);
     const alinh = b.centro ? 'text-align:center;' : b.justificado ? 'text-align:justify;' : '';
-    const interno = b.trechos.map(t => (t.negrito ? `<b>${esc(t.texto)}</b>` : esc(t.texto))).join('');
+    const interno = b.trechos.map(t => (t.negrito ? `<b>${escTexto(t.texto)}</b>` : escTexto(t.texto))).join('');
     return `<p style="${alinh}">${interno}</p>`;
   }).join('\n');
 }

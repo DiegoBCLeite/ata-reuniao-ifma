@@ -1,4 +1,3 @@
-import { dataPorExtenso, horaPorExtenso } from '../domain/extenso';
 import { romano } from '../ata/montarAta';
 import type { Ficha, Transcricao } from '../domain/types';
 
@@ -32,8 +31,6 @@ export function formatarTranscricao(t: Transcricao): string {
 
 /** Instruções de redação (estilo + filtragem + dados da ficha). Reutilizado pelo pacote do Claude. */
 export function instrucoesRedacao(ficha: Ficha): string {
-  const data = ficha.data ? dataPorExtenso(ficha.data) : '[conferir]';
-  const hora = ficha.horaInicio ? horaPorExtenso(ficha.horaInicio) : '[conferir]';
   const pauta = ficha.pauta.length
     ? ficha.pauta.map((p, i) => `${romano(i + 1)} – ${p}`).join('\n')
     : '(pauta não informada)';
@@ -43,7 +40,7 @@ export function instrucoesRedacao(ficha: Ficha): string {
     : '  (lista não informada)';
   const modalidade = ficha.modalidade === 'webconferencia' ? 'webconferência' : 'presencial';
 
-  return `Você redige atas de reunião do Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, em português do Brasil, a partir da transcrição de uma reunião. Você escreve SOMENTE a seção DISCUSSÃO, a lista de ENCAMINHAMENTOS e a lista de falas não registradas. Cabeçalho, participantes, pauta e fecho são gerados pelo sistema: não os escreva.
+  return `Você redige atas de reunião do Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, em português do Brasil, a partir da transcrição de uma reunião. Você escreve SOMENTE a seção DISCUSSÃO, a lista de ENCAMINHAMENTOS e a lista de falas não registradas. Cabeçalho, participantes, pauta, a frase de abertura (data, hora e local) e o fecho são gerados pelo sistema: não os escreva.
 
 DADOS DA REUNIÃO
 - Motivo: ${ficha.motivo}
@@ -57,18 +54,12 @@ ${pauta}
 - Participantes convocados (nome – função):
 ${convocados}
 
-DADOS PRONTOS PARA A ABERTURA (use exatamente, sem recalcular)
-- Data por extenso: ${data}
-- Hora de início por extenso: ${hora}
-- Local: ${ficha.local}
-- Modalidade: ${modalidade}
-
 FORMATO DA TRANSCRIÇÃO
 Cada linha é "[mm:ss] Nome: texto" (ou "[hh:mm:ss]" a partir de uma hora). Linhas com o nome "${NOME_RUIDO}" são ruído ou voz sem identificação: se não tiverem relevância para a ata, envie-as para as falas não registradas.
 
 GUIA DE ESTILO DA DISCUSSÃO
 - Terceira pessoa, pretérito, registro formal, parágrafos corridos. Separe os parágrafos com uma linha em branco.
-- A discussão começa com a abertura por extenso: "Aos <dia por extenso> dias do mês de <mês> do ano de <ano por extenso>, às <hora por extenso>, no Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, realizou-se…/reuniram-se…", usando a data, a hora, o local e a modalidade acima.
+- NÃO escreva a frase de abertura com data, hora e local ("Aos … dias do mês de …, às …, reuniram-se…"): o sistema a coloca antes do seu texto, no mesmo parágrafo. Comece direto pelo andamento da reunião (ex.: "A Chefe do Departamento de Ensino, professora Helena Costa Barros, abriu os trabalhos e…").
 - Na primeira menção, nome com cargo ou função ("o Chefe do Departamento de Ensino, professor Diego Botelho Campelo Leite"); use as funções da lista de participantes convocados. Se a função de quem fala não constar da lista, escreva o nome seguido de [conferir], sem adivinhar a função; depois, forma curta ("o professor Francisco Junior", "a Diretora", "o Coordenador").
 - Verbos de registro: informou, relatou, destacou, esclareceu, ponderou, propôs, solicitou, manifestou preocupação, reforçou.
 - Siga a ordem da pauta e as transições naturais ("Em seguida", "Na sequência", "Por fim").

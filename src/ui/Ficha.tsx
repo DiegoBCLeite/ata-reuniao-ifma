@@ -12,7 +12,7 @@ const hoje = () => {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 };
 
-function fichaInicial(): FichaT {
+export function fichaInicial(): FichaT {
   return {
     setor: '', sigla: '', identificacao: { tipo: 'ata', numero: '' }, modalidade: 'presencial', local: '',
     data: hoje(), motivo: '', presidente: vazia(), secretario: vazia(),
@@ -26,6 +26,7 @@ export function validarFicha(f: FichaT): string[] {
   if (!f.motivo.trim()) erros.push('Informe o motivo da reunião');
   if (f.pauta.filter((p) => p.trim()).length < 1) erros.push('Informe ao menos um item de pauta');
   if (f.convocados.filter((c) => c.nome.trim()).length < 2) erros.push('Informe ao menos dois convocados');
+  if (!f.secretario?.nome?.trim()) erros.push('Informe o nome do(a) secretário(a)');
   return erros;
 }
 

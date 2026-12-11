@@ -21,7 +21,7 @@ describe('montarAtaHtml', () => {
     const r: Reuniao = { ...reuniaoExemplo, ficha: { ...reuniaoExemplo.ficha, modalidade: 'webconferencia', link: 'https://meet.example/abc',
       identificacao: { tipo: 'documento', numero: '13885' } } };
     const h = html(r);
-    expect(h).toContain('(   ) PRESENCIAL');
+    expect(h).toContain('(&nbsp;&nbsp;&nbsp;) PRESENCIAL');
     expect(h).toContain('( X ) WEBCONFERÊNCIA');
     expect(h).toContain('Documento 13885');
     expect(h).toContain('https://meet.example/abc');
@@ -94,6 +94,49 @@ describe('montarAtaHtml', () => {
     expect(h).toContain('A &lt;b&gt;&amp;&lt;/b&gt; B');
     expect(h).toContain('&lt;script&gt;');
     expect(h).not.toContain('<script>');
+  });
+});
+
+describe('montarAta - revisão final', () => {
+  it('abertura gerada da ficha, no mesmo parágrafo do início da discussão', () => {
+    const h = html();
+    expect(h).toContain('<p style="text-align:justify;">Aos treze dias do mês de outubro do ano de dois mil e vinte e seis, às onze horas e trinta e nove minutos, no Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, reuniram-se os participantes listados nesta ata para tratar da pauta. A Chefe do Departamento de Ensino');
+  });
+
+  it('mudar o horário inicial muda a abertura', () => {
+    const r: Reuniao = { ...reuniaoExemplo, ficha: { ...reuniaoExemplo.ficha, horaInicio: '14:05' } };
+    expect(html(r)).toContain('às quatorze horas e cinco minutos, no Instituto Federal');
+    expect(html({ ...reuniaoExemplo, ficha: { ...reuniaoExemplo.ficha, horaInicio: undefined } })).toContain('às [conferir], no Instituto');
+  });
+
+  it('webconferência na abertura', () => {
+    const r: Reuniao = { ...reuniaoExemplo, ficha: { ...reuniaoExemplo.ficha, modalidade: 'webconferencia' } };
+    expect(html(r)).toContain('minutos, por webconferência, no âmbito do Instituto Federal');
+  });
+
+  it('abertura escrita pela IA (rascunho antigo) não é duplicada', () => {
+    const antigo = { ...rascunhoExemplo, discussao: 'Aos treze dias do mês de outubro do ano de dois mil e vinte e seis, às nove horas, no Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, reuniram-se os servidores para tratar da pauta. A Chefe abriu.\n\nDepois.' };
+    const h = montarAtaHtml(reuniaoExemplo, antigo);
+    expect((h.match(/Aos treze dias/g) ?? []).length).toBe(1);
+    expect(h).not.toContain('nove horas');
+    expect(h).toContain('para tratar da pauta. A Chefe abriu.</p>');
+  });
+
+  it('discussão vazia ainda traz a abertura', () => {
+    expect(montarAtaHtml(reuniaoExemplo, { ...rascunhoExemplo, discussao: '' })).toContain('reuniram-se os participantes listados nesta ata para tratar da pauta.</p>');
+  });
+
+  it('fecho sem função ou sem nome do secretário omite as partes vazias', () => {
+    const semFuncao: Reuniao = { ...reuniaoExemplo, ficha: { ...reuniaoExemplo.ficha, secretario: { nome: 'Maria', funcao: '' } } };
+    expect(html(semFuncao)).toContain('e eu, Maria, lavrei a presente ata');
+    const vazio: Reuniao = { ...reuniaoExemplo, ficha: { ...reuniaoExemplo.ficha, secretario: { nome: '', funcao: '' } } };
+    expect(html(vazio)).toContain('e eu lavrei a presente ata');
+    expect(html(vazio)).not.toContain(', ,');
+  });
+
+  it('o texto simples mantém os espaços do "(   )"', () => {
+    const r: Reuniao = { ...reuniaoExemplo, ficha: { ...reuniaoExemplo.ficha, modalidade: 'webconferencia' } };
+    expect(montarAtaTexto(r, rascunhoExemplo)).toContain('(   ) PRESENCIAL');
   });
 });
 

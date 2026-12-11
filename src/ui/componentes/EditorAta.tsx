@@ -5,6 +5,7 @@ import { TableCell } from '@tiptap/extension-table-cell';
 import { TableHeader } from '@tiptap/extension-table-header';
 import { TableRow } from '@tiptap/extension-table-row';
 import { useLayoutEffect, useRef } from 'preact/hooks';
+import { celulasSemParagrafo } from '../../export/clipboard';
 import { criarDebounce } from '../debounce';
 
 export type ManipuladorEditor = {
@@ -58,9 +59,9 @@ export function EditorAta({ html, aoMudar, aoPronto }: {
       ],
       content: html,
       editorProps: { attributes: { class: 'editor-ata', 'aria-label': 'Texto da ata', role: 'textbox', 'aria-multiline': 'true' } },
-      onUpdate: ({ editor: e }) => salvar.chamar(e.getHTML()),
+      onUpdate: ({ editor: e }) => salvar.chamar(celulasSemParagrafo(e.getHTML())),
     });
-    callbacks.current.aoPronto?.({ editor, obterHtml: () => editor.getHTML(), descarregar: () => salvar.descarregar(), cancelar: () => salvar.cancelar(), setEditavel: (v) => editor.setEditable(v, false) });
+    callbacks.current.aoPronto?.({ editor, obterHtml: () => celulasSemParagrafo(editor.getHTML()), descarregar: () => salvar.descarregar(), cancelar: () => salvar.cancelar(), setEditavel: (v) => editor.setEditable(v, false) });
     return () => {
       salvar.descarregar();
       editor.destroy();

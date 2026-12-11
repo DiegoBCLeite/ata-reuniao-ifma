@@ -40,15 +40,12 @@ describe('instrucoesRedacao', () => {
     expect(p).toContain('Nunca invente');
     expect(p).toContain('I – Manifestação da representação discente');
   });
-  it('traz abertura pronta, presidente e secretário', () => {
-    expect(p).toContain('treze dias do mês de outubro');
-    expect(p).toContain('onze horas e trinta e nove minutos');
+  it('traz presidente e secretário e não pede a abertura com data/hora (gerada pelo sistema)', () => {
     expect(p).toContain('Helena Costa Barros');
     expect(p).toContain('Maria das Graças Silva');
-  });
-  it('usa [conferir] quando falta a hora de início', () => {
-    const q = instrucoesRedacao({ ...reuniaoExemplo.ficha, horaInicio: undefined });
-    expect(q).toContain('[conferir]');
+    expect(p).toContain('NÃO escreva a frase de abertura');
+    expect(p).not.toContain('treze dias do mês de outubro');
+    expect(p).not.toContain('onze horas e trinta e nove minutos');
   });
 });
 

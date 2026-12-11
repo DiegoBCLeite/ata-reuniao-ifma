@@ -33,6 +33,13 @@ describe('EditorAta (Tiptap)', () => {
     expect(saida).toContain('Helena Costa Barros');
   });
 
+  it('HTML lido e salvo não tem <p> dentro das células (SUAP)', async () => {
+    const h = await montar(montarAtaHtml(reuniaoExemplo, rasc));
+    expect(h.editor.getHTML()).toMatch(/<td[^>]*><p/); // o Tiptap embrulha…
+    expect(h.obterHtml()).not.toMatch(/<t[dh][^>]*><p/); // …e o app desembrulha
+    expect(h.obterHtml()).toContain('(&nbsp;&nbsp;&nbsp;) WEBCONFERÊNCIA');
+  });
+
   it('não chama aoMudar ao carregar; edição salva com debounce de 1 s', async () => {
     const aoMudar = vi.fn();
     const h = await montar('<p>Olá</p>', aoMudar);

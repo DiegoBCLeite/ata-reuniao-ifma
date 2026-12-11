@@ -65,6 +65,7 @@ describe('Ficha', () => {
 
   it('ficha válida cria a reunião e vai para a gravação', async () => {
     render(<Ficha />);
+    await waitFor(() => expect((screen.getByLabelText('Sigla') as HTMLInputElement).value).toBe('DE-SJP')); // padrões (secretário) carregados
     preencher('Motivo da reunião', 'Conselho');
     preencher('Convocado 1 - nome', 'Ana');
     preencher('Convocado 2 - nome', 'Bruno');
@@ -91,5 +92,14 @@ describe('Ficha', () => {
     const g = db.salvarGrupo.mock.calls[0][0];
     expect(g.nome).toBe('Meu grupo');
     expect(g.base.convocados).toEqual([{ nome: 'Ana', funcao: '' }]);
+  });
+});
+
+describe('validarFicha - secretário', () => {
+  it('exige o nome do(a) secretário(a) (usado no fecho da ata)', async () => {
+    const { validarFicha, fichaInicial } = await import('../../src/ui/Ficha');
+    const f = { ...fichaInicial(), motivo: 'm', pauta: ['p'], convocados: [{ nome: 'A', funcao: '' }, { nome: 'B', funcao: '' }] };
+    expect(validarFicha(f)).toEqual(['Informe o nome do(a) secretário(a)']);
+    expect(validarFicha({ ...f, secretario: { nome: 'Sec', funcao: '' } })).toEqual([]);
   });
 });

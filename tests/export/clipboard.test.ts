@@ -42,3 +42,24 @@ describe('copiarParaSuap', () => {
     expect(writeText).toHaveBeenCalledWith('x');
   });
 });
+
+describe('celulasSemParagrafo', () => {
+  it('desembrulha o <p> único das células do Tiptap e mantém os atributos', async () => {
+    const { celulasSemParagrafo } = await import('../../src/export/clipboard');
+    expect(celulasSemParagrafo('<table><tr><th style="a"><p>Nº</p></th><td colspan="1"><p style="x">Ana <b>B</b></p></td></tr></table>'))
+      .toBe('<table><tr><th style="a">Nº</th><td colspan="1">Ana <b>B</b></td></tr></table>');
+  });
+  it('não mexe em célula com vários parágrafos nem em parágrafos fora de tabela', async () => {
+    const { celulasSemParagrafo } = await import('../../src/export/clipboard');
+    const h = '<p>fora</p><table><tr><td><p>a</p><p>b</p></td></tr></table>';
+    expect(celulasSemParagrafo(h)).toBe(h);
+  });
+  it('copiarParaSuap já copia o HTML desembrulhado', async () => {
+    const write = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('ClipboardItem', FakeItem);
+    Object.defineProperty(navigator, 'clipboard', { value: { write, writeText: vi.fn() }, configurable: true });
+    await copiarParaSuap('<table><tr><td><p>x</p></td></tr></table>', 'x');
+    const item = write.mock.calls[0][0][0] as FakeItem;
+    expect(await item.dados['text/html'].text()).toBe('<table><tr><td>x</td></tr></table>');
+  });
+});

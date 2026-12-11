@@ -60,7 +60,7 @@ export const reuniaoExemplo: Reuniao = {
 
 export const rascunhoExemplo: Rascunho = {
   discussao: [
-    'Aos treze dias do mês de outubro do ano de dois mil e vinte e seis, às onze horas e trinta e nove minutos, no Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, reuniram-se os servidores e representantes listados nesta ata para tratar da pauta. A Chefe do Departamento de Ensino, professora Helena Costa Barros, abriu os trabalhos e passou a palavra ao representante discente.',
+    'A Chefe do Departamento de Ensino, professora Helena Costa Barros, abriu os trabalhos e passou a palavra ao representante discente.',
     'O estudante João Pedro Santos relatou dificuldades de acesso ao laboratório de informática no período noturno e solicitou a ampliação do horário. A Chefe esclareceu que o pedido será avaliado junto à Direção.',
     'Em seguida, a professora Fernanda Ribeiro Matos propôs que as avaliações do segundo semestre fossem concentradas em duas semanas. Não havendo manifestação contrária, ficou decidido que o calendário será divulgado até o dia [conferir].',
   ].join('\n\n'),
