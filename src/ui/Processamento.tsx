@@ -3,6 +3,7 @@ import { transcreverReuniao } from '../ai/transcrever';
 import type { Reuniao, Transcricao } from '../domain/types';
 import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
 import { ConferenciaFalantes } from './ConferenciaFalantes';
+import { ErroIA } from './componentes/ErroIA';
 import { navegar } from './router';
 
 type Fase =
@@ -48,27 +49,12 @@ export function Processamento({ id }: { id: string }) {
   if (fase.tipo === 'inexistente') return <main><h1>Reunião não encontrada</h1><a href="#/">Voltar ao início</a></main>;
   if (fase.tipo === 'conferir') return <ConferenciaFalantes reuniao={fase.reuniao} transcricao={fase.transcricao} />;
 
-  const planoB = <button type="button" class="secundario" onClick={() => navegar(`/reuniao/${id}/planob`)}>Usar plano B</button>;
+  const irPlanoB = () => navegar(`/reuniao/${id}/planob`);
   if (fase.tipo === 'semChave') {
-    return (
-      <main>
-        <h1>Processamento</h1>
-        <p class="erros" role="alert">Configure a chave do Gemini para transcrever a reunião.</p>
-        <a href="#/config">Abrir configurações</a>
-        <div>{planoB}</div>
-      </main>
-    );
+    return <ErroIA titulo="Processamento" semChave textoSemChave="Configure a chave do Gemini para transcrever a reunião." aoPlanoB={irPlanoB} />;
   }
   if (fase.tipo === 'erro') {
-    return (
-      <main>
-        <h1>Processamento</h1>
-        <p class="erros" role="alert">O Gemini não respondeu (cota ou conexão).</p>
-        <p class="dica">{fase.mensagem}</p>
-        <button type="button" class="primario" onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</button>
-        {planoB}
-      </main>
-    );
+    return <ErroIA titulo="Processamento" mensagem={fase.mensagem} aoTentar={() => setTentativa((n) => n + 1)} aoPlanoB={irPlanoB} />;
   }
   return (
     <main>

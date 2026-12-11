@@ -5,6 +5,7 @@ import { Grupos } from './Grupos';
 import { Home } from './Home';
 import { PlanoB } from './PlanoB';
 import { Processamento } from './Processamento';
+import { Resultado } from './Resultado';
 import { useCaminho } from './router';
 
 const EmConstrucao = ({ titulo }: { titulo: string }) => (
@@ -21,6 +22,6 @@ export function App() {
   if (reuniao?.[2] === 'gravar') return <Gravacao id={reuniao[1]} />;
   if (reuniao?.[2] === 'processar') return <Processamento id={reuniao[1]} />;
   if (reuniao?.[2] === 'planob') return <PlanoB id={reuniao[1]} />;
-  if (reuniao?.[2] === 'resultado') return <EmConstrucao titulo="Resultado" />;
+  if (reuniao?.[2] === 'resultado') return <Resultado id={reuniao[1]} />;
   return <Home />;
 }

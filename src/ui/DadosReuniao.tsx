@@ -1,0 +1,65 @@
+import { useState } from 'preact/hooks';
+import type { Ausente, Pessoa, Reuniao } from '../domain/types';
+
+export type AlteracaoDados = { presentes: Pessoa[]; ausentes: Ausente[]; horaInicio?: string; horaFim?: string };
+const val = (e: Event) => (e.currentTarget as HTMLInputElement).value;
+
+/** Seção recolhível para corrigir horários, presentes e ausentes. Só altera a reunião ao aplicar. */
+export function DadosReuniao({ reuniao, aoAplicar }: { reuniao: Reuniao; aoAplicar(a: AlteracaoDados): void }) {
+  const [presentes, setPresentes] = useState<Pessoa[]>(reuniao.presentes);
+  const [ausentes, setAusentes] = useState<Ausente[]>(reuniao.ausentes);
+  const [horaInicio, setHoraInicio] = useState(reuniao.ficha.horaInicio ?? '');
+  const [horaFim, setHoraFim] = useState(reuniao.ficha.horaFim ?? '');
+
+  const mudouPresente = (i: number, p: Partial<Pessoa>) => setPresentes(presentes.map((x, j) => (j === i ? { ...x, ...p } : x)));
+  const mudouAusente = (i: number, a: Partial<Ausente> & { nome?: string }) =>
+    setAusentes(ausentes.map((x, j) => {
+      if (j !== i) return x;
+      const { nome, ...resto } = a;
+      return { ...x, ...resto, pessoa: nome === undefined ? x.pessoa : { ...x.pessoa, nome } };
+    }));
+
+  return (
+    <details class="dados-reuniao">
+      <summary>Dados da reunião</summary>
+      <p class="dica">Corrija horários, presentes e ausentes. Ao aplicar, o texto da ata é refeito.</p>
+      <div class="linha">
+        <label class="campo"><span>Horário inicial</span>
+          <input type="time" value={horaInicio} onInput={(e) => setHoraInicio(val(e))} /></label>
+        <label class="campo"><span>Horário final</span>
+          <input type="time" value={horaFim} onInput={(e) => setHoraFim(val(e))} /></label>
+      </div>
+
+      <fieldset>
+        <legend>Presentes</legend>
+        {presentes.map((p, i) => (
+          <div class="linha" key={i}>
+            <input aria-label={`Presente ${i + 1} - nome`} placeholder="Nome" value={p.nome} onInput={(e) => mudouPresente(i, { nome: val(e) })} />
+            <input aria-label={`Presente ${i + 1} - função`} placeholder="Função" value={p.funcao} onInput={(e) => mudouPresente(i, { funcao: val(e) })} />
+            <button type="button" class="secundario" aria-label={`Remover presente ${i + 1}`}
+              onClick={() => setPresentes(presentes.filter((_, j) => j !== i))}>Remover</button>
+          </div>
+        ))}
+        <button type="button" class="secundario" onClick={() => setPresentes([...presentes, { nome: '', funcao: '' }])}>Adicionar presente</button>
+      </fieldset>
+
+      <fieldset>
+        <legend>Ausentes</legend>
+        {ausentes.map((a, i) => (
+          <div class="linha" key={i}>
+            <input aria-label={`Ausente ${i + 1} - nome`} placeholder="Nome" value={a.pessoa.nome} onInput={(e) => mudouAusente(i, { nome: val(e) })} />
+            <input aria-label={`Ausente ${i + 1} - motivo`} placeholder="Motivo" value={a.motivo} onInput={(e) => mudouAusente(i, { motivo: val(e) })} />
+            <button type="button" class="secundario" aria-label={`Remover ausente ${i + 1}`}
+              onClick={() => setAusentes(ausentes.filter((_, j) => j !== i))}>Remover</button>
+          </div>
+        ))}
+        <button type="button" class="secundario"
+          onClick={() => setAusentes([...ausentes, { pessoa: { nome: '', funcao: '' }, motivo: 'Ausente' }])}>Adicionar ausente</button>
+      </fieldset>
+
+      <button type="button" class="primario" onClick={() => aoAplicar({
+        presentes, ausentes, horaInicio: horaInicio || undefined, horaFim: horaFim || undefined,
+      })}>Aplicar alterações</button>
+    </details>
+  );
+}
