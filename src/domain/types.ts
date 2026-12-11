@@ -1,0 +1,25 @@
+export type Pessoa = { nome: string; funcao: string; identificador?: string };
+export type Ficha = {
+  setor: string; sigla: string;
+  identificacao: { tipo: 'ata' | 'documento'; numero: string };   // "6/2026" | "13885"
+  modalidade: 'presencial' | 'webconferencia'; link?: string; local: string;
+  data: string /* AAAA-MM-DD */; horaInicio?: string; horaFim?: string; // "HH:MM"
+  motivo: string; presidente: Pessoa; secretario: Pessoa;
+  convocados: Pessoa[]; pauta: string[]; nomesCitaveis: string[];
+  opcoes: { incluirAusencias: boolean; discussaoEncaminhamentosJuntos: boolean };
+};
+export type Segmento = { id: string; inicio: number; fim: number; falanteId: string; texto: string }; // segundos
+export type Falante = { id: string; nomeSugerido?: string; confianca: 'alta' | 'media' | 'baixa'; nomeConfirmado?: string };
+export type Transcricao = { segmentos: Segmento[]; falantes: Falante[]; origem: 'gemini' | 'groq' };
+export type NaoRegistrada = { inicio: number; fim: number; falante: string;
+  motivo: 'pedido_nao_registrar' | 'fora_da_pauta' | 'fora_da_pauta_duvida'; resumo: string; trechoOriginal: string };
+export type Rascunho = { discussao: string /* parágrafos separados por \n\n */; encaminhamentos: string[]; naoRegistradas: NaoRegistrada[] };
+export type Ausente = { pessoa: Pessoa; motivo: string };  // padrão "Ausente"
+export type EstadoReuniao = 'ficha' | 'gravando' | 'pausada' | 'gravada' | 'transcrita' | 'conferida' | 'redigida';
+export type Reuniao = { id: string; criadaEm: number; estado: EstadoReuniao; ficha: Ficha;
+  presentes: Pessoa[]; ausentes: Ausente[]; transcricao?: Transcricao; rascunho?: Rascunho;
+  ataHtmlEditada?: string; marcacoes: number[]; duracaoSeg: number;
+  transcricaoParcial?: { blocosConcluidos: number; dados: unknown } };  // retomada da Tarefa 7
+export type Grupo = { id: string; nome: string; base: Partial<Ficha> };
+export type Config = { geminiKey?: string; groqKey?: string; modeloTranscricao: string;
+  modeloRedacao: string; modeloWhisper: string; padroes: Partial<Ficha> };
