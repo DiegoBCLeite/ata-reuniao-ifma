@@ -1,7 +1,7 @@
 import { gerarConteudo } from './gemini';
 import type { OpcoesRetry } from './http';
 import { instrucoesRedacao, formatarTranscricao } from './prompts';
-import type { Config, NaoRegistrada, Rascunho, Reuniao } from '../domain/types';
+import type { Config, NaoRegistrada, Rascunho, Reuniao, Transcricao } from '../domain/types';
 
 const ERRO_FORMATO = 'A resposta do Gemini veio em formato inesperado.';
 
@@ -42,6 +42,15 @@ export function normalizar(s: string): string {
     .trim();
 }
 
+/** Prefixa "[conferir] " no resumo das falas cujo trecho literal não aparece na transcrição. */
+export function marcarConferir(lista: NaoRegistrada[], t: Transcricao): NaoRegistrada[] {
+  const base = normalizar([...t.segmentos].sort((a, b) => a.inicio - b.inicio).map((s) => s.texto).join(' '));
+  return lista.map((n) => {
+    const trecho = normalizar(n.trechoOriginal);
+    return trecho && base.includes(trecho) ? n : { ...n, resumo: `[conferir] ${n.resumo}` };
+  });
+}
+
 function lerRascunho(resp: unknown): Rascunho {
   const texto = (resp as { candidates?: Array<{ content?: { parts?: Array<{ text?: unknown }> } }> })
     ?.candidates?.[0]?.content?.parts?.[0]?.text;
@@ -77,10 +86,6 @@ export async function redigirAta(r: Reuniao, cfg: Config, opts?: OpcoesRetry): P
   };
   const rascunho = lerRascunho(await gerarConteudo(cfg.modeloRedacao, corpo, cfg.geminiKey, opts));
 
-  const base = normalizar([...r.transcricao.segmentos].sort((a, b) => a.inicio - b.inicio).map((s) => s.texto).join(" "));
-  rascunho.naoRegistradas = rascunho.naoRegistradas.map((n) => {
-    const trecho = normalizar(n.trechoOriginal);
-    return trecho && base.includes(trecho) ? n : { ...n, resumo: `[conferir] ${n.resumo}` };
-  });
+  rascunho.naoRegistradas = marcarConferir(rascunho.naoRegistradas, r.transcricao);
   return rascunho;
 }
