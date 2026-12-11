@@ -3,6 +3,7 @@ import { Ficha } from './Ficha';
 import { Gravacao } from './Gravacao';
 import { Grupos } from './Grupos';
 import { Home } from './Home';
+import { Processamento } from './Processamento';
 import { useCaminho } from './router';
 
 const EmConstrucao = ({ titulo }: { titulo: string }) => (
@@ -11,12 +12,14 @@ const EmConstrucao = ({ titulo }: { titulo: string }) => (
 
 export function App() {
   const caminho = useCaminho();
-  const reuniao = caminho.match(/^\/reuniao\/([^/]+)\/(gravar|processar)$/);
+  const reuniao = caminho.match(/^\/reuniao\/([^/]+)\/(gravar|processar|planob|resultado)$/);
   if (caminho === '/config') return <Config />;
   if (caminho === '/grupos') return <Grupos />;
   if (caminho === '/nova') return <Ficha />;
   if (caminho === '/historico') return <EmConstrucao titulo="Histórico" />;
   if (reuniao?.[2] === 'gravar') return <Gravacao id={reuniao[1]} />;
-  if (reuniao?.[2] === 'processar') return <EmConstrucao titulo="Processamento" />;
+  if (reuniao?.[2] === 'processar') return <Processamento id={reuniao[1]} />;
+  if (reuniao?.[2] === 'planob') return <EmConstrucao titulo="Plano B" />;
+  if (reuniao?.[2] === 'resultado') return <EmConstrucao titulo="Resultado" />;
   return <Home />;
 }

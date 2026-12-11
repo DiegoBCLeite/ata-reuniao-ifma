@@ -35,3 +35,12 @@ button.grande { min-height: 64px; font-size: 1.15rem; width: 100%; }
 .controles { display: grid; gap: 8px; }
 .confirmacao { position: fixed; left: 16px; right: 16px; bottom: 16px; background: #fff; border: 2px solid var(--erro); border-radius: 12px; padding: 16px; z-index: 20; }
 .banner-verde { background: #e3f4e6; border-color: var(--verde); }
+.abas { display: flex; gap: 8px; margin: 12px 0; }
+.cartao { background: #fff; border: 1px solid #c3cec4; border-radius: 12px; padding: 12px; margin: 12px 0; }
+.cartao h2 { font-size: 1.1rem; margin: 0 0 6px; }
+.selo { display: inline-block; font-size: .8rem; padding: 2px 10px; border-radius: 12px; background: #e3f4e6; }
+.selo-media { background: #fff7d6; }
+.selo-baixa { background: #fde0e0; }
+.trecho { margin: 8px 0; }
+.segmentos { padding-left: 20px; }
+.segmentos li { margin-bottom: 14px; }
