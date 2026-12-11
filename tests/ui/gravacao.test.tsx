@@ -2,18 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 
 const m = vi.hoisted(() => {
-  const inst: { opts?: any; duracaoSeg: number; iniciar: any; pausar: any; retomar: any; encerrar: any } = {
+  const inst: { opts?: any; duracaoSeg: number; estado?: string; iniciar: any; pausar: any; retomar: any; encerrar: any } = {
     duracaoSeg: 42, iniciar: undefined, pausar: undefined, retomar: undefined, encerrar: undefined,
   };
-  return { inst, obterReuniao: vi.fn(), salvarReuniao: vi.fn(), proximaPosicaoAudio: vi.fn(), listarMicrofones: vi.fn() };
+  return { inst, instancias: [] as unknown[], obterReuniao: vi.fn(), salvarReuniao: vi.fn(), proximaPosicaoAudio: vi.fn(), listarMicrofones: vi.fn() };
 });
 vi.mock('../../src/storage/db', () => ({
   obterReuniao: m.obterReuniao, salvarReuniao: m.salvarReuniao, proximaPosicaoAudio: m.proximaPosicaoAudio,
 }));
+vi.mock('../../src/recording/recovery', () => ({ reunioesInterrompidas: async () => [] }));
 vi.mock('../../src/recording/recorder', () => ({
   listarMicrofones: m.listarMicrofones,
   Gravador: class {
-    constructor(opts: any) { m.inst.opts = opts; }
+    constructor(opts: any) { m.inst.opts = opts; m.instancias.push(this); }
+    get estado() { return m.inst.estado ?? 'gravando'; }
     get duracaoSeg() { return m.inst.duracaoSeg; }
     iniciar() { return m.inst.iniciar(); }
     pausar() { return m.inst.pausar(); }
@@ -23,6 +25,8 @@ vi.mock('../../src/recording/recorder', () => ({
 }));
 
 import { Gravacao } from '../../src/ui/Gravacao';
+import { Home } from '../../src/ui/Home';
+import { sessoesAtivas, encerrarSessao } from '../../src/ui/sessaoGravacao';
 import { reuniaoExemplo } from '../fixtures/reuniaoExemplo';
 
 const nova = () => ({
@@ -48,7 +52,7 @@ beforeEach(() => {
   m.inst.retomar = vi.fn().mockResolvedValue(undefined);
   m.inst.encerrar = vi.fn().mockResolvedValue({ duracaoSeg: 120 });
 });
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+afterEach(() => { cleanup(); vi.clearAllMocks(); sessoesAtivas().forEach(encerrarSessao); m.instancias.length = 0; m.inst.estado = undefined; });
 
 describe('Gravacao', () => {
   it('mostra o lembrete e lista os microfones', async () => {
@@ -127,5 +131,57 @@ describe('Gravacao', () => {
     render(<Gravacao id="r1" />);
     expect(await screen.findByText(/Gravações longas não são garantidas neste aparelho/)).toBeTruthy();
     Object.defineProperty(navigator, 'userAgent', { value: original, configurable: true });
+  });
+});
+
+describe('Gravacao - sessão, falhas e guarda de estado', () => {
+  it('desmontar no meio da gravação e remontar reata o mesmo Gravador', async () => {
+    await iniciarGravacao();
+    expect(m.instancias).toHaveLength(1);
+    cleanup();
+    expect(m.inst.pausar).not.toHaveBeenCalled();
+    expect(m.inst.encerrar).not.toHaveBeenCalled();
+    m.obterReuniao.mockResolvedValue({ ...nova(), estado: 'gravando' });
+    render(<Gravacao id="r1" />);
+    await screen.findByText('Pausar');
+    expect(screen.queryByText('Entendi, iniciar')).toBeNull();
+    expect(m.instancias).toHaveLength(1);
+    act(() => m.inst.opts.aoEvento('erro'));
+    expect(await screen.findByText('Erro na gravação. O que já foi gravado está salvo.')).toBeTruthy();
+  });
+
+  it('Home mostra "Gravação em andamento" com sessão viva e não oferece Continuar gravando', async () => {
+    await iniciarGravacao();
+    cleanup();
+    render(<Home />);
+    expect(await screen.findByText('Gravação em andamento')).toBeTruthy();
+    fireEvent.click(screen.getByText('Voltar para a gravação'));
+    expect(window.location.hash).toBe('#/reuniao/r1/gravar');
+    expect(screen.queryByText('Há uma gravação interrompida')).toBeNull();
+  });
+
+  it('falha ao salvar após iniciar mantém fase gravando e não cria segundo Gravador', async () => {
+    m.salvarReuniao.mockRejectedValue(new Error('disco'));
+    render(<Gravacao id="r1" />);
+    fireEvent.click(await screen.findByText('Entendi, iniciar'));
+    await screen.findByText('Pausar');
+    expect(await screen.findByText('Não foi possível salvar o estado da reunião; a gravação continua.')).toBeTruthy();
+    expect(screen.queryByText('Entendi, iniciar')).toBeNull();
+    expect(m.instancias).toHaveLength(1);
+  });
+
+  it.each(['gravada', 'transcrita', 'conferida', 'redigida'] as const)('estado %s redireciona para processar', async (estado) => {
+    m.obterReuniao.mockResolvedValue({ ...nova(), estado });
+    render(<Gravacao id="r1" />);
+    await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/processar'));
+    expect(screen.queryByText('Entendi, iniciar')).toBeNull();
+    expect(m.instancias).toHaveLength(0);
+  });
+
+  it('reunião inexistente mostra "Reunião não encontrada"', async () => {
+    m.obterReuniao.mockResolvedValue(undefined);
+    render(<Gravacao id="r1" />);
+    expect(await screen.findByText('Reunião não encontrada')).toBeTruthy();
+    expect(screen.getByText('Voltar ao início')).toBeTruthy();
   });
 });

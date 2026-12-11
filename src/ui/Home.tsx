@@ -3,6 +3,7 @@ import type { Reuniao } from '../domain/types';
 import { reunioesInterrompidas } from '../recording/recovery';
 import { salvarReuniao } from '../storage/db';
 import { navegar } from './router';
+import { obterSessao, sessoesAtivas } from './sessaoGravacao';
 
 export function Home() {
   const [interrompidas, setInterrompidas] = useState<Reuniao[]>([]);
@@ -16,10 +17,16 @@ export function Home() {
   return (
     <main>
       <h1>Ata de reunião</h1>
-      {interrompidas.length > 0 && (
+      {sessoesAtivas().map((rid) => (
+        <section class="banner banner-verde" role="status" key={rid}>
+          <strong>Gravação em andamento</strong>
+          <button type="button" class="primario" onClick={() => navegar(`/reuniao/${rid}/gravar`)}>Voltar para a gravação</button>
+        </section>
+      ))}
+      {interrompidas.filter((r) => !obterSessao(r.id)).length > 0 && (
         <section class="banner" role="alert">
           <strong>Há uma gravação interrompida</strong>
-          {interrompidas.map((r) => (
+          {interrompidas.filter((r) => !obterSessao(r.id)).map((r) => (
             <div key={r.id} class="banner-item">
               <span>{r.ficha.motivo || 'Reunião sem motivo'}</span>
               <button type="button" class="primario" onClick={() => navegar(`/reuniao/${r.id}/gravar`)}>

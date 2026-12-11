@@ -34,3 +34,4 @@ button.grande { min-height: 64px; font-size: 1.15rem; width: 100%; }
 .nivel-barra { height: 100%; background: var(--verde); transition: width .1s; }
 .controles { display: grid; gap: 8px; }
 .confirmacao { position: fixed; left: 16px; right: 16px; bottom: 16px; background: #fff; border: 2px solid var(--erro); border-radius: 12px; padding: 16px; z-index: 20; }
+.banner-verde { background: #e3f4e6; border-color: var(--verde); }

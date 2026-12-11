@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Reuniao } from '../domain/types';
+import type { EstadoReuniao, Reuniao } from '../domain/types';
 import { Gravador, listarMicrofones, type EventoGravador } from '../recording/recorder';
 import { obterReuniao, proximaPosicaoAudio, salvarReuniao } from '../storage/db';
 import { FaixaAviso } from './componentes/FaixaAviso';
 import { navegar } from './router';
+import { encerrarSessao, obterSessao, registrarSessao, type Sessao } from './sessaoGravacao';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const horaAgora = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
 const fmt = (s: number) => `${p2(Math.floor(s / 3600))}:${p2(Math.floor((s % 3600) / 60))}:${p2(s % 60)}`;
 const ehIos = () => /iPhone|iPad/.test(navigator.userAgent);
+const JA_GRAVADA: EstadoReuniao[] = ['gravada', 'transcrita', 'conferida', 'redigida'];
 
 export function Gravacao({ id }: { id: string }) {
   const [reuniao, setReuniao] = useState<Reuniao | undefined>();
+  const [carregado, setCarregado] = useState(false);
   const [microfones, setMicrofones] = useState<{ deviceId: string; label: string }[]>([]);
   const [deviceId, setDeviceId] = useState('');
   const [fase, setFase] = useState<'pronta' | 'gravando' | 'pausada'>('pronta');
@@ -20,18 +23,9 @@ export function Gravacao({ id }: { id: string }) {
   const [seg, setSeg] = useState(0);
   const [confirmando, setConfirmando] = useState(false);
   const [falha, setFalha] = useState('');
-  const gravador = useRef<Gravador | undefined>(undefined);
+  const sessao = useRef<Sessao | undefined>(undefined);
   const atual = useRef<Reuniao | undefined>(undefined);
-
-  useEffect(() => {
-    void obterReuniao(id).then((r) => { atual.current = r; setReuniao(r); });
-    void listarMicrofones().then(setMicrofones).catch(() => setMicrofones([]));
-  }, [id]);
-
-  useEffect(() => {
-    const t = setInterval(() => { if (gravador.current) setSeg(gravador.current.duracaoSeg); }, 500);
-    return () => clearInterval(t);
-  }, []);
+  const iniciando = useRef(false);
 
   /** A UI é dona do registro da reunião: atualiza em memória e persiste. */
   const gravar = async (mudancas: Partial<Reuniao>) => {
@@ -41,42 +35,90 @@ export function Gravacao({ id }: { id: string }) {
     await salvarReuniao(atual.current);
   };
 
+  const ouvir = (s: Sessao) => {
+    s.ouvintes = {
+      aoNivel: setNivel,
+      aoEvento: (e) => {
+        setEvento(e);
+        if (e === 'microfone_desconectado') {
+          setFase('pausada');
+          void gravar({ estado: 'pausada', duracaoSeg: s.gravador.duracaoSeg }).catch(() => {});
+        }
+      },
+    };
+  };
+
+  useEffect(() => {
+    let cancelado = false;
+    void obterReuniao(id).then((r) => {
+      if (cancelado) return;
+      atual.current = r;
+      setReuniao(r);
+      setCarregado(true);
+      if (!r) return;
+      if (JA_GRAVADA.includes(r.estado)) { navegar(`/reuniao/${id}/processar`); return; }
+      const s = obterSessao(id);
+      if (s) { // reata a gravação que continuou viva fora desta tela
+        sessao.current = s;
+        ouvir(s);
+        setNivel(s.ultimoNivel);
+        setEvento(s.ultimoEvento);
+        setFase(s.gravador.estado === 'pausada' ? 'pausada' : 'gravando');
+        if (s.gravador.estado === 'pausada' && r.estado !== 'pausada') void gravar({ estado: 'pausada' }).catch(() => {});
+      }
+    });
+    void listarMicrofones().then(setMicrofones).catch(() => setMicrofones([]));
+    return () => {
+      cancelado = true;
+      if (sessao.current) sessao.current.ouvintes = null; // só desvincula: a gravação continua
+      sessao.current = undefined;
+    };
+  }, [id]);
+
+  useEffect(() => {
+    const t = setInterval(() => { if (sessao.current) setSeg(sessao.current.gravador.duracaoSeg); }, 500);
+    return () => clearInterval(t);
+  }, []);
+
   const iniciar = async () => {
-    if (!atual.current) return;
+    if (!atual.current || iniciando.current || sessao.current) return;
+    iniciando.current = true;
     setFalha('');
+    let s: Sessao | undefined;
     try {
-      const g = new Gravador({
-        reuniaoId: id,
-        deviceId: deviceId || undefined,
-        posicaoInicial: await proximaPosicaoAudio(id),
-        aoNivel: setNivel,
-        aoEvento: (e) => {
-          setEvento(e);
-          if (e === 'microfone_desconectado') {
-            setFase('pausada');
-            void gravar({ estado: 'pausada', duracaoSeg: gravador.current?.duracaoSeg ?? 0 });
-          }
-        },
-      });
-      gravador.current = g;
-      await g.iniciar();
+      const posicaoInicial = await proximaPosicaoAudio(id);
+      s = registrarSessao(id, (cb) => new Gravador({
+        reuniaoId: id, deviceId: deviceId || undefined, posicaoInicial, aoNivel: cb.aoNivel, aoEvento: cb.aoEvento,
+      }));
+      await s.gravador.iniciar();
+    } catch {
+      encerrarSessao(id);
+      setFalha('Não foi possível acessar o microfone. Verifique a permissão e tente de novo.');
+      iniciando.current = false;
+      return;
+    }
+    sessao.current = s;
+    ouvir(s);
+    setFase('gravando'); // a partir daqui a gravação existe, aconteça o que acontecer com o salvamento
+    try {
       const f = atual.current.ficha;
       await gravar({ estado: 'gravando', ficha: { ...f, horaInicio: f.horaInicio ?? horaAgora() } });
-      setFase('gravando');
     } catch {
-      setFalha('Não foi possível acessar o microfone. Verifique a permissão e tente de novo.');
+      setFalha('Não foi possível salvar o estado da reunião; a gravação continua.');
     }
+    iniciando.current = false;
   };
 
   const pausar = async () => {
-    gravador.current?.pausar();
+    sessao.current?.gravador.pausar();
     setFase('pausada');
-    await gravar({ estado: 'pausada', duracaoSeg: gravador.current?.duracaoSeg ?? 0 });
+    await gravar({ estado: 'pausada', duracaoSeg: sessao.current?.gravador.duracaoSeg ?? 0 });
   };
 
   const retomar = async () => {
     try {
-      await gravador.current?.retomar(deviceId || undefined);
+      await sessao.current?.gravador.retomar(deviceId || undefined);
+      if (sessao.current) sessao.current.ultimoEvento = undefined;
       setEvento(undefined);
       setFalha('');
       setFase('gravando');
@@ -87,15 +129,16 @@ export function Gravacao({ id }: { id: string }) {
   };
 
   const marcar = async () => {
-    if (!atual.current || !gravador.current) return;
-    await gravar({ marcacoes: [...atual.current.marcacoes, gravador.current.duracaoSeg] });
+    if (!atual.current || !sessao.current) return;
+    await gravar({ marcacoes: [...atual.current.marcacoes, sessao.current.gravador.duracaoSeg] });
   };
 
   const encerrar = async () => {
     setConfirmando(false);
-    if (!atual.current || !gravador.current) return;
+    if (!atual.current || !sessao.current) return;
     try {
-      const { duracaoSeg } = await gravador.current.encerrar();
+      const { duracaoSeg } = await sessao.current.gravador.encerrar();
+      encerrarSessao(id);
       await gravar({
         estado: 'gravada', duracaoSeg,
         ficha: { ...atual.current.ficha, horaFim: horaAgora() },
@@ -106,7 +149,9 @@ export function Gravacao({ id }: { id: string }) {
     }
   };
 
-  if (!reuniao) return <p>Carregando…</p>;
+  if (!carregado) return <p>Carregando…</p>;
+  if (!reuniao) return <main><h1>Reunião não encontrada</h1><a href="#/">Voltar ao início</a></main>;
+  if (JA_GRAVADA.includes(reuniao.estado) && fase === 'pronta') return <p>Redirecionando…</p>;
   const continuando = !!reuniao.ficha.horaInicio;
 
   return (
