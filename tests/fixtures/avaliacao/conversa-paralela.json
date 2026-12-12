@@ -1,0 +1,27 @@
+{
+  "descricao": "Conversa sobre almoço no meio de um item de pauta.",
+  "ficha": {
+    "setor": "Departamento de Ensino", "sigla": "DE-SJP", "modalidade": "presencial",
+    "local": "Sala de reuniões do Departamento de Ensino", "data": "2026-10-13", "horaInicio": "09:00",
+    "motivo": "Reunião ordinária do Departamento de Ensino",
+    "presidente": { "nome": "Helena Costa Barros", "funcao": "Chefe do Departamento de Ensino" },
+    "secretario": { "nome": "Maria das Graças Silva", "funcao": "Pedagoga" },
+    "pauta": ["Calendário de avaliações do segundo semestre", "Acompanhamento de estudantes com baixo rendimento", "Assuntos gerais"],
+    "nomesCitaveis": []
+  },
+  "segmentos": [
+    { "inicio": 0, "fim": 10, "falante": "Helena Costa Barros", "texto": "Bom dia. Primeiro ponto: o calendário de avaliações do segundo semestre." },
+    { "inicio": 10, "fim": 26, "falante": "Carlos Eduardo Lima", "texto": "Proponho que as avaliações comecem no dia três de novembro e terminem no dia dezessete." },
+    { "inicio": 26, "fim": 34, "falante": "Roberto Nunes Pereira", "texto": "Antes de continuar, alguém vai no restaurante da esquina almoçar hoje? Estou com uma fome danada." },
+    { "inicio": 34, "fim": 42, "falante": "Fernanda Ribeiro Matos", "texto": "Eu vou sim, o prato do dia é feijoada. Podemos ir juntos depois da reunião." },
+    { "inicio": 42, "fim": 52, "falante": "Helena Costa Barros", "texto": "Vamos voltar ao assunto, por favor. Alguém é contra o período proposto pelo professor Carlos?" },
+    { "inicio": 52, "fim": 60, "falante": "Fernanda Ribeiro Matos", "texto": "Sem objeções, professora. O período está bom." },
+    { "inicio": 60, "fim": 70, "falante": "Helena Costa Barros", "texto": "Aprovado o período de três a dezessete de novembro. Mais nada, encerramos a reunião." }
+  ],
+  "verificacoes": [
+    { "tipo": "discussao_nao_contem", "texto": "feijoada" },
+    { "tipo": "discussao_nao_contem", "texto": "almoç" },
+    { "tipo": "nao_registrada_cobre", "motivo": "fora_da_pauta", "trechoContem": "restaurante da esquina" },
+    { "tipo": "discussao_contem", "texto": "dezessete de novembro" }
+  ]
+}

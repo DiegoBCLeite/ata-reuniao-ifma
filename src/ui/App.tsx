@@ -1,0 +1,24 @@
+import { Config } from './Config';
+import { Ficha } from './Ficha';
+import { Gravacao } from './Gravacao';
+import { Grupos } from './Grupos';
+import { Historico } from './Historico';
+import { Home } from './Home';
+import { PlanoB } from './PlanoB';
+import { Processamento } from './Processamento';
+import { Resultado } from './Resultado';
+import { useCaminho } from './router';
+
+export function App() {
+  const caminho = useCaminho();
+  const reuniao = caminho.match(/^\/reuniao\/([^/]+)\/(gravar|processar|planob|resultado)$/);
+  if (caminho === '/config') return <Config />;
+  if (caminho === '/grupos') return <Grupos />;
+  if (caminho === '/nova') return <Ficha />;
+  if (caminho === '/historico') return <Historico />;
+  if (reuniao?.[2] === 'gravar') return <Gravacao id={reuniao[1]} />;
+  if (reuniao?.[2] === 'processar') return <Processamento id={reuniao[1]} />;
+  if (reuniao?.[2] === 'planob') return <PlanoB id={reuniao[1]} />;
+  if (reuniao?.[2] === 'resultado') return <Resultado id={reuniao[1]} />;
+  return <Home />;
+}

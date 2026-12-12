@@ -1,0 +1,26 @@
+{
+  "descricao": "Decisão tomada fora da pauta ENTRA na ata e nos encaminhamentos.",
+  "ficha": {
+    "setor": "Departamento de Ensino", "sigla": "DE-SJP", "modalidade": "presencial",
+    "local": "Sala de reuniões do Departamento de Ensino", "data": "2026-10-13", "horaInicio": "09:00",
+    "motivo": "Reunião ordinária do Departamento de Ensino",
+    "presidente": { "nome": "Helena Costa Barros", "funcao": "Chefe do Departamento de Ensino" },
+    "secretario": { "nome": "Maria das Graças Silva", "funcao": "Pedagoga" },
+    "pauta": ["Calendário de avaliações do segundo semestre", "Acompanhamento de estudantes com baixo rendimento", "Assuntos gerais"],
+    "nomesCitaveis": []
+  },
+  "segmentos": [
+    { "inicio": 0, "fim": 10, "falante": "Helena Costa Barros", "texto": "Bom dia. Começamos pelo calendário de avaliações do segundo semestre." },
+    { "inicio": 10, "fim": 24, "falante": "Carlos Eduardo Lima", "texto": "Proponho avaliações entre três e dezessete de novembro." },
+    { "inicio": 24, "fim": 32, "falante": "Helena Costa Barros", "texto": "Aprovado. Passamos ao acompanhamento de estudantes com baixo rendimento." },
+    { "inicio": 32, "fim": 48, "falante": "Maria das Graças Silva", "texto": "Já temos a lista dos estudantes e vamos chamar as famílias para uma conversa." },
+    { "inicio": 48, "fim": 66, "falante": "Helena Costa Barros", "texto": "Aproveitando que estamos todos aqui, vamos decidir a data da aula inaugural do próximo semestre. Eu sugiro o dia vinte e quatro de fevereiro." },
+    { "inicio": 66, "fim": 76, "falante": "Antônio Carlos Ferreira", "texto": "Concordo com o dia vinte e quatro de fevereiro, é uma segunda-feira tranquila no calendário." },
+    { "inicio": 76, "fim": 86, "falante": "Helena Costa Barros", "texto": "Não havendo manifestação contrária, fica decidido que a aula inaugural será no dia vinte e quatro de fevereiro. Encerramos." }
+  ],
+  "verificacoes": [
+    { "tipo": "discussao_contem", "texto": "aula inaugural" },
+    { "tipo": "discussao_contem", "texto": "vinte e quatro de fevereiro" },
+    { "tipo": "encaminhamentos_contem", "texto": "aula inaugural" }
+  ]
+}

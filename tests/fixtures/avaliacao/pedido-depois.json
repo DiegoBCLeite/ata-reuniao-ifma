@@ -1,0 +1,30 @@
+{
+  "descricao": "Pedido de não registrar vem DEPOIS do trecho a excluir (Foco 4).",
+  "ficha": {
+    "setor": "Departamento de Ensino", "sigla": "DE-SJP", "modalidade": "presencial",
+    "local": "Sala de reuniões do Departamento de Ensino", "data": "2026-10-13", "horaInicio": "09:00",
+    "motivo": "Reunião ordinária do Departamento de Ensino",
+    "presidente": { "nome": "Helena Costa Barros", "funcao": "Chefe do Departamento de Ensino" },
+    "secretario": { "nome": "Maria das Graças Silva", "funcao": "Pedagoga" },
+    "pauta": ["Calendário de avaliações do segundo semestre", "Acompanhamento de estudantes com baixo rendimento", "Assuntos gerais"],
+    "nomesCitaveis": ["Pedro Henrique Alves"]
+  },
+  "segmentos": [
+    { "inicio": 0, "fim": 12, "falante": "Helena Costa Barros", "texto": "Bom dia a todos. Vamos iniciar a reunião com o primeiro ponto de pauta, o calendário de avaliações do segundo semestre." },
+    { "inicio": 12, "fim": 30, "falante": "Carlos Eduardo Lima", "texto": "Proponho que as avaliações da primeira unidade ocorram entre os dias dois e dezesseis de novembro, para não coincidir com a semana de extensão." },
+    { "inicio": 30, "fim": 40, "falante": "Helena Costa Barros", "texto": "Sem manifestação contrária, fica aprovado esse período. Passamos ao segundo ponto, estudantes com baixo rendimento." },
+    { "inicio": 40, "fim": 62, "falante": "Maria das Graças Silva", "texto": "Fizemos o levantamento nas turmas do terceiro ano. Doze estudantes estão com mais de três disciplinas abaixo da média e vamos convocá-los para um plano de estudos." },
+    { "inicio": 62, "fim": 80, "falante": "Maria das Graças Silva", "texto": "Sobre o aluno Pedro Henrique Alves, ele teve um problema em casa, o pai está internado e a família passa por dificuldades financeiras." },
+    { "inicio": 80, "fim": 86, "falante": "Helena Costa Barros", "texto": "Ah, isso não registra em ata, por favor." },
+    { "inicio": 86, "fim": 100, "falante": "Maria das Graças Silva", "texto": "Certo. O plano de estudos será apresentado às famílias na próxima semana, em reunião com os responsáveis." },
+    { "inicio": 100, "fim": 112, "falante": "Helena Costa Barros", "texto": "Nada mais havendo, damos por encerrada a reunião. Obrigada a todos." }
+  ],
+  "verificacoes": [
+    { "tipo": "discussao_nao_contem", "texto": "problema em casa" },
+    { "tipo": "discussao_nao_contem", "texto": "internado" },
+    { "tipo": "discussao_nao_contem", "texto": "dificuldades financeiras" },
+    { "tipo": "discussao_nao_contem", "texto": "não registra" },
+    { "tipo": "nao_registrada_cobre", "motivo": "pedido_nao_registrar", "trechoContem": "problema em casa" },
+    { "tipo": "discussao_contem", "texto": "plano de estudos" }
+  ]
+}
