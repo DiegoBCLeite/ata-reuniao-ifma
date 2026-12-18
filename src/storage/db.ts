@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Config, EstadoSyncItem, Exclusao, Grupo, Reuniao } from '../domain/types';
+import type { Config, EstadoSyncItem, Exclusao, Grupo, ItemFila, Reuniao } from '../domain/types';
 
 export const CONFIG_PADRAO: Config = {
   modeloTranscricao: 'gemini-transcribe-1',
@@ -23,6 +23,7 @@ interface AtaDB extends DBSchema {
   config: { key: string; value: Config };
   sync: { key: string; value: EstadoSyncItem };
   exclusoes: { key: [string, string]; value: Exclusao };
+  fila: { key: string; value: ItemFila };
 }
 
 let conexao: Promise<IDBPDatabase<AtaDB>> | undefined;
@@ -30,7 +31,7 @@ let conexao: Promise<IDBPDatabase<AtaDB>> | undefined;
 function db(): Promise<IDBPDatabase<AtaDB>> {
   if (conexao) return conexao;
   const esquecer = () => { if (conexao === p) conexao = undefined; };
-  const p = openDB<AtaDB>('ata-ifma', 2, {
+  const p = openDB<AtaDB>('ata-ifma', 3, {
     upgrade(d, velha) {
       if (velha < 1) {
         d.createObjectStore('reunioes', { keyPath: 'id' });
@@ -42,6 +43,7 @@ function db(): Promise<IDBPDatabase<AtaDB>> {
         d.createObjectStore('sync', { keyPath: 'chave' });
         d.createObjectStore('exclusoes', { keyPath: ['tipo', 'id'] });
       }
+      if (velha < 3) d.createObjectStore('fila', { keyPath: 'reuniaoId' });
     },
     // outra aba quer abrir uma versão nova: fecha esta conexão para não travar a atualização
     blocking() { esquecer(); void p.then((d) => d.close()).catch(() => {}); },
@@ -258,4 +260,18 @@ export async function salvarEstadoSync(e: EstadoSyncItem): Promise<void> {
 }
 export async function apagarEstadoSync(chave: string): Promise<void> {
   await (await db()).delete('sync', chave);
+}
+
+// Fila de transcrição: só deste aparelho, não dispara a sincronização (não chama mudou()).
+export async function listarFila(): Promise<ItemFila[]> {
+  return (await (await db()).getAll('fila')).sort((a, b) => a.entrouEm - b.entrouEm);
+}
+export async function obterItemFila(reuniaoId: string): Promise<ItemFila | undefined> {
+  return (await db()).get('fila', reuniaoId);
+}
+export async function salvarItemFila(i: ItemFila): Promise<void> {
+  await (await db()).put('fila', i);
+}
+export async function removerItemFila(reuniaoId: string): Promise<void> {
+  await (await db()).delete('fila', reuniaoId);
 }

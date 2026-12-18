@@ -221,6 +221,22 @@ describe('sincronizar — exclusões, grupos e padrões', () => {
     expect(txt).not.toContain('SEGREDO');
     expect(txt).not.toContain('"G"');
   });
+
+  it('transcricaoPadrao e modeloLocal não vão para padroes.json', async () => {
+    await salvarConfig({ ...(await obterConfig()), padroes: { sigla: 'X' }, transcricaoPadrao: 'local', modeloLocal: 'turbo' });
+    await sincronizar(d.drive);
+    const json = JSON.parse(d.porNome('padroes.json')!.conteudo as string);
+    expect(json).not.toHaveProperty('transcricaoPadrao');
+    expect(json).not.toHaveProperty('modeloLocal');
+  });
+
+  it('mudar só a transcrição padrão não carimba padroesAtualizadosEm', async () => {
+    await salvarConfig({ ...(await obterConfig()), padroes: { sigla: 'X' } });
+    const antes = (await obterConfig()).padroesAtualizadosEm;
+    await new Promise((res) => setTimeout(res, 5));
+    await salvarConfig({ ...(await obterConfig()), transcricaoPadrao: 'groq', modeloLocal: 'turbo' });
+    expect((await obterConfig()).padroesAtualizadosEm).toBe(antes);
+  });
 });
 
 /** Drive que executa `antes` na primeira vez que o arquivo `nome` é baixado (simula o usuário mexendo no meio da rodada). */

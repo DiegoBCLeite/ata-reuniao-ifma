@@ -8,9 +8,11 @@ export type Ficha = {
   convocados: Pessoa[]; pauta: string[]; nomesCitaveis: string[];
   opcoes: { incluirAusencias: boolean; discussaoEncaminhamentosJuntos: boolean };
 };
+export type OpcaoTranscricao = 'gemini' | 'groq' | 'local';
+export type ModeloLocal = 'turbo-leve' | 'turbo';
 export type Segmento = { id: string; inicio: number; fim: number; falanteId: string; texto: string }; // segundos
 export type Falante = { id: string; nomeSugerido?: string; confianca: 'alta' | 'media' | 'baixa'; nomeConfirmado?: string };
-export type Transcricao = { segmentos: Segmento[]; falantes: Falante[]; origem: 'gemini' | 'groq' };
+export type Transcricao = { segmentos: Segmento[]; falantes: Falante[]; origem: 'gemini' | 'groq' | 'local' };
 export type NaoRegistrada = { inicio: number; fim: number; falante: string;
   motivo: 'pedido_nao_registrar' | 'fora_da_pauta' | 'fora_da_pauta_duvida'; resumo: string; trechoOriginal: string };
 export type Rascunho = { discussao: string /* parágrafos separados por \n\n */; encaminhamentos: string[]; naoRegistradas: NaoRegistrada[] };
@@ -34,6 +36,13 @@ export type Config = { geminiKey?: string; groqKey?: string; modeloTranscricao: 
   /** Carimbo (ms) da última mudança em padrões ou modelos (as chaves não contam). */
   padroesAtualizadosEm?: number;
   /** ID do cliente OAuth do Google (público), usado no login da sincronização. */
-  googleClientId?: string };
+  googleClientId?: string;
+  /** Deste aparelho (não sincroniza): opção de transcrição marcada por padrão. Ausente = gemini. */
+  transcricaoPadrao?: OpcaoTranscricao;
+  /** Deste aparelho (não sincroniza): modelo do Whisper no computador. Ausente = turbo-leve. */
+  modeloLocal?: ModeloLocal };
 export type Exclusao = { tipo: 'reuniao' | 'audio' | 'grupo'; id: string; em: number };
 export type EstadoSyncItem = { chave: string; versao: number; arquivoId?: string };
+export type EstadoItemFila = 'na-fila' | 'transcrevendo' | 'erro' | 'pronta' | 'ja-transcrita';
+/** Item da fila de transcrição (só deste aparelho). */
+export type ItemFila = { reuniaoId: string; opcao: OpcaoTranscricao; entrouEm: number; estado: EstadoItemFila; erro?: string };
