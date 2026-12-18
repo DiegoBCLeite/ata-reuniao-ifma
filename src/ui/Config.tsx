@@ -3,6 +3,7 @@ import type { Config as ConfigT } from '../domain/types';
 import { obterConfig, salvarConfig } from '../storage/db';
 import { Campo } from './componentes/Campo';
 import { CampoSecreto } from './componentes/CampoSecreto';
+import { SecaoSync } from './componentes/Sincronizacao';
 
 export function Config() {
   const [cfg, setCfg] = useState<ConfigT | undefined>();
@@ -33,6 +34,7 @@ export function Config() {
       <Campo rotulo="Secretário(a) - função" valor={sec.funcao} aoMudar={(v) => padrao({ secretario: { ...sec, funcao: v } })} />
       <button type="button" class="primario" onClick={salvar}>Salvar configuração</button>
       {salvo && <p role="status" class="ok">Configuração salva.</p>}
+      <SecaoSync clientId={cfg.googleClientId ?? ''} aoMudarClientId={(v) => mudar({ googleClientId: v.trim() })} aoSalvar={salvar} />
       <p><a href="#/">Voltar</a></p>
     </main>
   );

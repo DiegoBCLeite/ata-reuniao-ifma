@@ -118,3 +118,22 @@ describe('agendador', () => {
     expect(JSON.parse(localStorage.getItem('sync.avisos')!)).toEqual([]);
   });
 });
+
+describe('entrar e sair', () => {
+  it('entrarComGoogle entra e sincroniza; sairDoGoogle sai e desliga', async () => {
+    const { entrarComGoogle, sairDoGoogle } = await import('../../src/sync/agendador');
+    iniciar();
+    await entrarComGoogle();
+    expect(sessao.entrar).toHaveBeenCalled();
+    expect(motor).toHaveBeenCalledTimes(1);
+    await sairDoGoogle();
+    expect(sessao.sair).toHaveBeenCalled();
+    expect(estados.at(-1)).toEqual({ tipo: 'desligada' });
+  });
+
+  it('entrar sem ID do cliente lança erro claro', async () => {
+    const { entrarComGoogle } = await import('../../src/sync/agendador');
+    iniciar({ obterSessao: async () => undefined });
+    await expect(entrarComGoogle()).rejects.toThrow('Preencha o ID do cliente Google');
+  });
+});

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Reuniao } from '../domain/types';
 import { reunioesInterrompidas } from '../recording/recovery';
 import { salvarReuniao } from '../storage/db';
+import { AvisosSync, StatusSync } from './componentes/Sincronizacao';
 import { navegar } from './router';
 import { obterSessao, sessoesAtivas } from './sessaoGravacao';
 
@@ -17,6 +18,7 @@ export function Home() {
   return (
     <main>
       <h1>Ata de reunião</h1>
+      <AvisosSync />
       {sessoesAtivas().map((rid) => (
         <section class="banner banner-verde" role="status" key={rid}>
           <strong>Gravação em andamento</strong>
@@ -49,6 +51,7 @@ export function Home() {
         <a href="#/grupos">Grupos</a>
         <a href="#/config">Configuração</a>
       </nav>
+      <StatusSync />
     </main>
   );
 }

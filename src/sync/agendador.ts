@@ -138,3 +138,18 @@ export function pararSincronizacao(): void {
   estado = { tipo: 'desligada' };
   sessoes = new Map();
 }
+
+/** Entra com o Google (tela de consentimento) e sincroniza em seguida. */
+export async function entrarComGoogle(): Promise<void> {
+  const sessao = await deps.obterSessao();
+  if (!sessao) throw new Error('Preencha o ID do cliente Google em Configurações.');
+  await sessao.entrar();
+  await sincronizarAgora();
+}
+
+/** Sai da conta do Google neste aparelho. Os dados locais ficam. */
+export async function sairDoGoogle(): Promise<void> {
+  const sessao = await deps.obterSessao();
+  await sessao?.sair();
+  emitir({ tipo: 'desligada' });
+}
