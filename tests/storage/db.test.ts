@@ -32,7 +32,7 @@ describe('reuniões', () => {
   it('ida e volta', async () => {
     const r = reuniao('a', 1);
     await salvarReuniao(r);
-    expect(await obterReuniao('a')).toEqual(r);
+    expect(await obterReuniao('a')).toEqual({ ...r, atualizadaEm: expect.any(Number) });
     expect(await obterReuniao('x')).toBeUndefined();
   });
   it('listarReunioes: mais recente primeiro', async () => {
@@ -110,6 +110,6 @@ describe('grupos e config', () => {
   });
   it('config salva é mesclada sobre os padrões', async () => {
     await salvarConfig({ ...CONFIG_PADRAO, geminiKey: 'k', modeloRedacao: 'outro' });
-    expect(await obterConfig()).toEqual({ ...CONFIG_PADRAO, geminiKey: 'k', modeloRedacao: 'outro' });
+    expect(await obterConfig()).toEqual({ ...CONFIG_PADRAO, geminiKey: 'k', modeloRedacao: 'outro', padroesAtualizadosEm: expect.any(Number) });
   });
 });

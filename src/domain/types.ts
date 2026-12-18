@@ -21,7 +21,15 @@ export type Reuniao = { id: string; criadaEm: number; estado: EstadoReuniao; fic
   ataHtmlEditada?: string; marcacoes: number[]; duracaoSeg: number;
   /** A conferência de falantes mudou depois que a ata foi redigida: o texto precisa ser regenerado. */
   falantesAlterados?: boolean;
+  /** Carimbo (ms) da última alteração, usado pela sincronização. */
+  atualizadaEm?: number;
   transcricaoParcial?: { blocosConcluidos: number; dados: unknown } };  // retomada da Tarefa 7
-export type Grupo = { id: string; nome: string; base: Partial<Ficha> };
+export type Grupo = { id: string; nome: string; base: Partial<Ficha>; atualizadoEm?: number };
 export type Config = { geminiKey?: string; groqKey?: string; modeloTranscricao: string;
-  modeloRedacao: string; modeloWhisper: string; padroes: Partial<Ficha> };
+  modeloRedacao: string; modeloWhisper: string; padroes: Partial<Ficha>;
+  /** Carimbo (ms) da última mudança em padrões ou modelos (as chaves não contam). */
+  padroesAtualizadosEm?: number;
+  /** ID do cliente OAuth do Google (público), usado no login da sincronização. */
+  googleClientId?: string };
+export type Exclusao = { tipo: 'reuniao' | 'audio' | 'grupo'; id: string; em: number };
+export type EstadoSyncItem = { chave: string; versao: number; arquivoId?: string };

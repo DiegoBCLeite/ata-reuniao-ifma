@@ -49,9 +49,9 @@ describe('exportar/importar reunião', () => {
     const zip = await exportarReuniao('r1');
     const nova = await importarReuniao(zip);
     expect(nova.id).not.toBe('r1');
-    expect({ ...nova, id: 'r1' }).toEqual(r);
+    expect({ ...nova, id: 'r1', atualizadaEm: undefined }).toEqual({ ...r, atualizadaEm: undefined });
     expect((nova as unknown as Record<string, unknown>).audioSegmentos).toBeUndefined();
-    expect(await obterReuniao(nova.id)).toEqual(nova);
+    expect({ ...(await obterReuniao(nova.id)), atualizadaEm: undefined }).toEqual({ ...nova, atualizadaEm: undefined });
     const segs = await obterSegmentosAudio(nova.id);
     expect(segs.map((s) => [s.inicioSeg, s.blob.size])).toEqual([[0, 150], [900, 80]]);
   });

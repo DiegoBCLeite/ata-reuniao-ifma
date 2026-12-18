@@ -1,5 +1,5 @@
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Config, Grupo, Reuniao } from '../domain/types';
+import type { Config, EstadoSyncItem, Exclusao, Grupo, Reuniao } from '../domain/types';
 
 export const CONFIG_PADRAO: Config = {
   modeloTranscricao: 'gemini-transcribe-1',
@@ -21,6 +21,8 @@ interface AtaDB extends DBSchema {
   blocosAudio: { key: [string, number]; value: BlocoAudio };
   grupos: { key: string; value: Grupo };
   config: { key: string; value: Config };
+  sync: { key: string; value: EstadoSyncItem };
+  exclusoes: { key: [string, string]; value: Exclusao };
 }
 
 let conexao: Promise<IDBPDatabase<AtaDB>> | undefined;
@@ -28,12 +30,18 @@ let conexao: Promise<IDBPDatabase<AtaDB>> | undefined;
 function db(): Promise<IDBPDatabase<AtaDB>> {
   if (conexao) return conexao;
   const esquecer = () => { if (conexao === p) conexao = undefined; };
-  const p = openDB<AtaDB>('ata-ifma', 1, {
-    upgrade(d) {
-      d.createObjectStore('reunioes', { keyPath: 'id' });
-      d.createObjectStore('blocosAudio', { keyPath: ['reuniaoId', 'indice'] });
-      d.createObjectStore('grupos', { keyPath: 'id' });
-      d.createObjectStore('config');
+  const p = openDB<AtaDB>('ata-ifma', 2, {
+    upgrade(d, velha) {
+      if (velha < 1) {
+        d.createObjectStore('reunioes', { keyPath: 'id' });
+        d.createObjectStore('blocosAudio', { keyPath: ['reuniaoId', 'indice'] });
+        d.createObjectStore('grupos', { keyPath: 'id' });
+        d.createObjectStore('config');
+      }
+      if (velha < 2) {
+        d.createObjectStore('sync', { keyPath: 'chave' });
+        d.createObjectStore('exclusoes', { keyPath: ['tipo', 'id'] });
+      }
     },
     // outra aba quer abrir uma versão nova: fecha esta conexão para não travar a atualização
     blocking() { esquecer(); void p.then((d) => d.close()).catch(() => {}); },
@@ -56,8 +64,28 @@ export async function fecharDb(): Promise<void> {
 
 const faixaDaReuniao = (id: string) => IDBKeyRange.bound([id, 0], [id, Infinity]);
 
-export async function salvarReuniao(r: Reuniao): Promise<void> {
-  await (await db()).put('reunioes', r);
+export type OpcoesGravacao = { /** Dado vindo do outro aparelho: mantém o carimbo e não dispara a sincronização. */ remota?: boolean };
+
+const ouvintes = new Set<() => void>();
+/** Avisa depois de toda gravação local (não remota). Devolve a função que cancela o aviso. */
+export function aoMudarDados(fn: () => void): () => void {
+  ouvintes.add(fn);
+  return () => { ouvintes.delete(fn); };
+}
+function mudou(opts?: OpcoesGravacao) {
+  if (opts?.remota) return;
+  for (const fn of [...ouvintes]) {
+    try { fn(); } catch { /* um ouvinte com erro não impede a gravação */ }
+  }
+}
+async function registrarExclusao(tipo: Exclusao['tipo'], id: string, opts?: OpcoesGravacao) {
+  if (opts?.remota) return;
+  await (await db()).put('exclusoes', { tipo, id, em: Date.now() });
+}
+
+export async function salvarReuniao(r: Reuniao, opts?: OpcoesGravacao): Promise<void> {
+  await (await db()).put('reunioes', opts?.remota ? r : { ...r, atualizadaEm: Date.now() });
+  mudou(opts);
 }
 export async function obterReuniao(id: string): Promise<Reuniao | undefined> {
   return (await db()).get('reunioes', id);
@@ -66,13 +94,15 @@ export async function listarReunioes(): Promise<Reuniao[]> {
   const todas = await (await db()).getAll('reunioes');
   return todas.sort((a, b) => b.criadaEm - a.criadaEm);
 }
-export async function excluirReuniao(id: string): Promise<void> {
+export async function excluirReuniao(id: string, opts?: OpcoesGravacao): Promise<void> {
   const tx = (await db()).transaction(['reunioes', 'blocosAudio'], 'readwrite');
   await Promise.all([
     tx.objectStore('reunioes').delete(id),
     tx.objectStore('blocosAudio').delete(faixaDaReuniao(id)),
     tx.done,
   ]);
+  await registrarExclusao('reuniao', id, opts);
+  mudou(opts);
 }
 
 /** Falha (ConstraintError) se o índice já existe, em vez de sobrescrever áudio. */
@@ -121,27 +151,71 @@ export async function proximaPosicaoAudio(
 export async function temAudio(reuniaoId: string): Promise<boolean> {
   return (await (await db()).count('blocosAudio', faixaDaReuniao(reuniaoId))) > 0;
 }
-export async function excluirAudio(reuniaoId: string): Promise<void> {
+export async function excluirAudio(reuniaoId: string, opts?: OpcoesGravacao): Promise<void> {
   await (await db()).delete('blocosAudio', faixaDaReuniao(reuniaoId));
+  await registrarExclusao('audio', reuniaoId, opts);
+  mudou(opts);
+}
+/** Segmentos gravados (sem carregar o áudio). */
+export async function segmentosDeAudio(reuniaoId: string): Promise<{ segmento: number; inicioSeg: number; fimSeg: number }[]> {
+  const porSegmento = new Map<number, { segmento: number; inicioSeg: number; fimSeg: number }>();
+  for (const b of await blocosDe(reuniaoId)) {
+    const atual = porSegmento.get(b.segmento);
+    porSegmento.set(b.segmento, { segmento: b.segmento, inicioSeg: b.inicioSegmentoSeg, fimSeg: Math.max(atual?.fimSeg ?? 0, b.fimSeg) });
+  }
+  return [...porSegmento.values()].sort((x, y) => x.segmento - y.segmento);
+}
+/** Grava um segmento inteiro (vindo do outro aparelho) como um bloco, no próximo índice livre. */
+export async function gravarSegmentoAudio(reuniaoId: string, segmento: number, inicioSeg: number, fimSeg: number, dados: ArrayBuffer): Promise<void> {
+  const { indice } = await proximaPosicaoAudio(reuniaoId);
+  await (await db()).add('blocosAudio', { reuniaoId, indice, segmento, inicioSegmentoSeg: inicioSeg, fimSeg, dados });
 }
 export async function tamanhoAudio(reuniaoId: string): Promise<number> {
   return (await blocosDe(reuniaoId)).reduce((soma, b) => soma + b.dados.byteLength, 0);
 }
 
-export async function salvarGrupo(g: Grupo): Promise<void> {
-  await (await db()).put('grupos', g);
+export async function salvarGrupo(g: Grupo, opts?: OpcoesGravacao): Promise<void> {
+  await (await db()).put('grupos', opts?.remota ? g : { ...g, atualizadoEm: Date.now() });
+  mudou(opts);
 }
 export async function listarGrupos(): Promise<Grupo[]> {
   return (await db()).getAll('grupos');
 }
-export async function excluirGrupo(id: string): Promise<void> {
+export async function excluirGrupo(id: string, opts?: OpcoesGravacao): Promise<void> {
   await (await db()).delete('grupos', id);
+  await registrarExclusao('grupo', id, opts);
+  mudou(opts);
 }
 
 export async function obterConfig(): Promise<Config> {
   const salva = await (await db()).get('config', 'config');
   return { ...CONFIG_PADRAO, ...salva };
 }
-export async function salvarConfig(c: Config): Promise<void> {
-  await (await db()).put('config', c, 'config');
+const sincronizavel = (c: Config) => JSON.stringify([c.padroes, c.modeloTranscricao, c.modeloRedacao, c.modeloWhisper]);
+export async function salvarConfig(c: Config, opts?: OpcoesGravacao): Promise<void> {
+  let nova = c;
+  if (!opts?.remota) {
+    const anterior = await obterConfig();
+    const alterou = sincronizavel(anterior) !== sincronizavel(c);
+    nova = { ...c, padroesAtualizadosEm: alterou ? Date.now() : anterior.padroesAtualizadosEm };
+  }
+  await (await db()).put('config', nova, 'config');
+  mudou(opts);
+}
+
+export async function listarExclusoes(): Promise<Exclusao[]> {
+  return (await db()).getAll('exclusoes');
+}
+export async function registrarExclusoes(lista: Exclusao[]): Promise<void> {
+  const tx = (await db()).transaction('exclusoes', 'readwrite');
+  await Promise.all([...lista.map((e) => tx.store.put(e)), tx.done]);
+}
+export async function obterEstadosSync(): Promise<Map<string, EstadoSyncItem>> {
+  return new Map((await (await db()).getAll('sync')).map((e) => [e.chave, e]));
+}
+export async function salvarEstadoSync(e: EstadoSyncItem): Promise<void> {
+  await (await db()).put('sync', e);
+}
+export async function apagarEstadoSync(chave: string): Promise<void> {
+  await (await db()).delete('sync', chave);
 }
