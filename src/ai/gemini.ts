@@ -80,6 +80,17 @@ export async function enviarArquivoGemini(
   return { uri: arquivo.uri, name: arquivo.name };
 }
 
+/** Interactions API (usada pelo modelo de transcrição `gemini-transcribe-1`). */
+export async function criarInteracao(corpo: unknown, key: string, opts?: OpcoesRetry): Promise<unknown> {
+  const r = await fetchComRetry(`${BASE}/v1beta/interactions`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
+    body: JSON.stringify(corpo),
+  }, opts);
+  if (!r.ok) throw await erroHttp('Falha na transcrição pelo Gemini', r);
+  return r.json();
+}
+
 export async function gerarConteudo(modelo: string, corpo: unknown, key: string, opts?: OpcoesRetry): Promise<unknown> {
   const r = await fetchComRetry(`${BASE}/v1beta/models/${modelo}:generateContent`, {
     method: 'POST',

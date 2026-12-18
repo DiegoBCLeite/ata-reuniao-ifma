@@ -84,3 +84,29 @@ SAÍDA (JSON)
 - "encaminhamentos": lista de frases.
 - "naoRegistradas": uma entrada por trecho filtrado, com "inicio" e "fim" em SEGUNDOS (número, a partir do início da gravação, copiados dos rótulos de tempo da transcrição), "falante" (nome), "motivo", "resumo" (uma frase neutra que descreva o assunto sem reproduzi-lo em detalhe) e "trechoOriginal" (cópia LITERAL das palavras da transcrição, sem alterar e SEM os rótulos "[mm:ss] Nome:"; se o trecho abranger várias linhas, junte só os textos).`;
 }
+
+/** Instruções para unir os rótulos de falante dos blocos de transcrição e sugerir nomes. */
+export function instrucoesUnificacao(ficha: Ficha): string {
+  const convocados = ficha.convocados.length
+    ? ficha.convocados.map((p) => `  · ${p.nome} – ${p.funcao}`).join('\n')
+    : '  (lista não informada)';
+  const nomes = ficha.nomesCitaveis.length ? ficha.nomesCitaveis.join('; ') : '(nenhum)';
+  return `Você recebe a transcrição de uma reunião do IFMA, em português do Brasil. O áudio foi transcrito em blocos de até 14 minutos, e em cada bloco as vozes receberam rótulos próprios: "b0:spk:0" é a voz 0 do bloco 0, "b1:spk:0" é a voz 0 do bloco 1, e assim por diante. O mesmo número em blocos diferentes NÃO indica a mesma pessoa.
+
+Sua tarefa:
+1. Agrupar os rótulos que pertencem à mesma pessoa, inclusive entre blocos, usando o conteúdo: apresentações ("eu sou…", "aqui é…"), pessoas chamadas pelo nome e respondendo em seguida, cargos citados, continuidade de assunto e o modo de falar.
+2. Sugerir o nome de cada pessoa, com a grafia da lista abaixo. Sugira nome só com evidência na transcrição; sem evidência, deixe "nomeSugerido" vazio.
+3. Informar a confiança: "alta" (a pessoa se apresentou ou foi chamada pelo nome e respondeu), "media" (indícios fortes, como o cargo ou o assunto), "baixa" (palpite ou sem nome).
+
+Regras:
+- Na dúvida, NÃO junte rótulos: é melhor deixar a mesma pessoa em dois grupos do que misturar duas pessoas.
+- Cada rótulo aparece em no máximo um grupo. Inclua todos os rótulos da transcrição.
+- Rótulos terminados em ":?" não têm voz identificada: deixe cada um em um grupo próprio, sem nome.
+- Em "evidencia", uma frase curta dizendo por que juntou ou por que sugeriu o nome.
+
+Participantes convocados (nome – função):
+${convocados}
+Outros nomes que podem aparecer: ${nomes}
+
+Cada linha da transcrição é "[mm:ss] [rótulo] texto".`;
+}

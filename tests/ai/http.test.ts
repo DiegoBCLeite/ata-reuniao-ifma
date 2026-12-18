@@ -150,7 +150,9 @@ describe('fetchComRetry - cancelamento, tempo e provedor', () => {
     expect(tipoDeErro(new ErroCota('Groq'))).toBe('cota');
     expect(tipoDeErro(new ErroHttp('Gemini', 403, 'x'))).toBe('chave');
     expect(tipoDeErro(new ErroHttp('Gemini', 401, 'x'))).toBe('chave');
-    expect(tipoDeErro(new ErroHttp('Gemini', 400, 'x'))).toBe('chave');
+    expect(tipoDeErro(new ErroHttp('Gemini', 400, 'Falha (erro 400): API key not valid. Please pass a valid API key.'))).toBe('chave');
+    // 400 sem relação com a chave (áudio ou pedido inválido) não manda o usuário conferir a chave
+    expect(tipoDeErro(new ErroHttp('Gemini', 400, 'Falha (erro 400): Invalid argument: audio'))).toBe('outro');
     expect(tipoDeErro(new ErroHttp('Gemini', 503, 'x'))).toBe('outro');
     expect(tipoDeErro(new Error('x'))).toBe('outro');
   });

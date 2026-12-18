@@ -33,7 +33,8 @@ export type TipoErro = 'cota' | 'chave' | 'conexao' | 'cancelado' | 'outro';
 
 export function tipoDeErro(e: unknown): TipoErro {
   if (e instanceof ErroCota) return 'cota';
-  if (e instanceof ErroHttp && [400, 401, 403].includes(e.status)) return 'chave';
+  if (e instanceof ErroHttp && (e.status === 401 || e.status === 403)) return 'chave';
+  if (e instanceof ErroHttp && e.status === 400 && /api[ _-]?key/i.test(e.message)) return 'chave';
   if (e instanceof ErroConexao) return 'conexao';
   if (e instanceof Error && e.name === 'AbortError') return 'cancelado';
   return 'outro';
