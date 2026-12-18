@@ -1,5 +1,5 @@
 import { romano } from '../ata/montarAta';
-import type { Ficha, Transcricao } from '../domain/types';
+import type { Ficha, Pessoa, Transcricao } from '../domain/types';
 
 export const NOME_RUIDO = 'Ruído/fala não identificada';
 
@@ -16,8 +16,16 @@ export function formatarTempo(seg: number): string {
   return h > 0 ? `${dois(h)}:${dois(m)}:${dois(s)}` : `${dois(m)}:${dois(s)}`;
 }
 
-/** Uma linha `[mm:ss] Nome: texto` por segmento, em ordem de tempo. */
-export function formatarTranscricao(t: Transcricao): string {
+/** Só o Gemini identifica quem fala; a Groq e o Whisper no computador não. */
+export function semFalantes(t: Transcricao): boolean {
+  return t.origem !== 'gemini';
+}
+
+/** Uma linha `[mm:ss] Nome: texto` por segmento, em ordem de tempo (`[mm:ss] texto` sem falantes identificados). */
+export function formatarTranscricao(t: Transcricao, semNomes = semFalantes(t)): string {
+  if (semNomes) {
+    return [...t.segmentos].sort((a, b) => a.inicio - b.inicio).map((s) => `[${formatarTempo(s.inicio)}] ${s.texto}`).join('\n');
+  }
   const nomes = new Map<string, string>();
   for (const f of t.falantes) {
     if (f.nomeConfirmado === '') nomes.set(f.id, NOME_RUIDO);
@@ -30,7 +38,7 @@ export function formatarTranscricao(t: Transcricao): string {
 }
 
 /** Instruções de redação (estilo + filtragem + dados da ficha). Reutilizado pelo pacote do Claude. */
-export function instrucoesRedacao(ficha: Ficha): string {
+export function instrucoesRedacao(ficha: Ficha, opts?: { semFalantes?: boolean; presentes?: Pessoa[] }): string {
   const pauta = ficha.pauta.length
     ? ficha.pauta.map((p, i) => `${romano(i + 1)} – ${p}`).join('\n')
     : '(pauta não informada)';
@@ -39,6 +47,11 @@ export function instrucoesRedacao(ficha: Ficha): string {
     ? ficha.convocados.map((p) => `  · ${p.nome} – ${p.funcao}`).join('\n')
     : '  (lista não informada)';
   const modalidade = ficha.modalidade === 'webconferencia' ? 'webconferência' : 'presencial';
+  const presentes = opts?.presentes?.length ? opts.presentes.map((p) => `${p.nome} – ${p.funcao}`).join('; ') : '(não informados)';
+  const formato = opts?.semFalantes
+    ? `Esta transcrição NÃO identifica quem fala: cada linha é "[mm:ss] texto" (ou "[hh:mm:ss]" a partir de uma hora). Deduza quem falou pelo contexto (por exemplo, "vou passar a fala para a Auditora Rebeca", "obrigado, professora Rebeca"), entre os presentes listados abaixo, e escreva [conferir] logo após o nome de cada pessoa a quem você atribuiu uma fala por dedução. Na dúvida, redija sem atribuir (por exemplo, "Foi informado que…"). Em "naoRegistradas", use "falante": "Não identificado".
+- Presentes (marcados pelo usuário): ${presentes}`
+    : `Cada linha é "[mm:ss] Nome: texto" (ou "[hh:mm:ss]" a partir de uma hora). Linhas com o nome "${NOME_RUIDO}" são ruído ou voz sem identificação: se não tiverem relevância para a ata, envie-as para as falas não registradas.`;
 
   return `Você redige atas de reunião do Instituto Federal de Educação, Ciência e Tecnologia do Maranhão (IFMA), Campus São João dos Patos, em português do Brasil, a partir da transcrição de uma reunião. Você escreve SOMENTE a seção DISCUSSÃO, a lista de ENCAMINHAMENTOS e a lista de falas não registradas. Cabeçalho, participantes, pauta, a frase de abertura (data, hora e local) e o fecho são gerados pelo sistema: não os escreva.
 
@@ -55,7 +68,7 @@ ${pauta}
 ${convocados}
 
 FORMATO DA TRANSCRIÇÃO
-Cada linha é "[mm:ss] Nome: texto" (ou "[hh:mm:ss]" a partir de uma hora). Linhas com o nome "${NOME_RUIDO}" são ruído ou voz sem identificação: se não tiverem relevância para a ata, envie-as para as falas não registradas.
+${formato}
 
 GUIA DE ESTILO DA DISCUSSÃO
 - Terceira pessoa, pretérito, registro formal, parágrafos corridos. Separe os parágrafos com uma linha em branco.

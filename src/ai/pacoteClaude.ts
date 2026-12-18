@@ -49,7 +49,7 @@ Em cada item de FALAS NÃO REGISTRADAS:
 
 TRANSCRIÇÃO DA REUNIÃO
 
-${formatarTranscricao(t)}
+${formatarTranscricao(t, false)}
 `;
 }
 

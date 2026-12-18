@@ -1,6 +1,6 @@
 import { gerarConteudo } from './gemini';
 import type { OpcoesRetry } from './http';
-import { instrucoesRedacao, formatarTranscricao } from './prompts';
+import { instrucoesRedacao, formatarTranscricao, semFalantes } from './prompts';
 import type { Config, NaoRegistrada, Rascunho, Reuniao, Transcricao } from '../domain/types';
 
 const ERRO_FORMATO = 'A resposta do Gemini veio em formato inesperado.';
@@ -80,7 +80,7 @@ export async function redigirAta(r: Reuniao, cfg: Config, opts?: OpcoesRetry): P
   if (!r.transcricao) throw new Error('A reunião ainda não tem transcrição.');
   const transcricao = formatarTranscricao(r.transcricao);
   const corpo = {
-    systemInstruction: { parts: [{ text: instrucoesRedacao(r.ficha) }] },
+    systemInstruction: { parts: [{ text: instrucoesRedacao(r.ficha, semFalantes(r.transcricao) ? { semFalantes: true, presentes: r.presentes } : undefined) }] },
     contents: [{ role: 'user', parts: [{ text: `TRANSCRIÇÃO DA REUNIÃO\n\n${transcricao}` }] }],
     generationConfig: { temperature: 0.3, responseMimeType: 'application/json', responseSchema },
   };

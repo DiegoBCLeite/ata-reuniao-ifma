@@ -145,3 +145,53 @@ describe('correções da revisão', () => {
     expect(r.naoRegistradas[0].resumo).toBe('R');
   });
 });
+
+describe('transcrição sem falantes identificados', () => {
+  const semNomes = (origem: 'groq' | 'local'): Reuniao => ({
+    ...reuniaoExemplo,
+    presentes: [{ nome: 'Rebeca Marinho', funcao: 'Auditora' }],
+    transcricao: {
+      origem,
+      falantes: [{ id: '?', confianca: 'baixa' }],
+      segmentos: [{ id: 'l0-0', inicio: 1, fim: 2, falanteId: '?', texto: 'Bom dia.' }],
+    },
+  });
+
+  it('semFalantes: só o Gemini identifica', async () => {
+    const { semFalantes } = await import('../../src/ai/prompts');
+    expect(semFalantes(semNomes('local').transcricao!)).toBe(true);
+    expect(semFalantes(semNomes('groq').transcricao!)).toBe(true);
+    expect(semFalantes(reuniao.transcricao!)).toBe(false);
+  });
+
+  it('linhas sem nome', () => {
+    expect(formatarTranscricao(semNomes('local').transcricao!)).toBe('[00:01] Bom dia.');
+  });
+
+  it('instruções sem opts não mudam', () => {
+    const p = instrucoesRedacao(reuniaoExemplo.ficha);
+    expect(p).toContain('Cada linha é "[mm:ss] Nome: texto" (ou "[hh:mm:ss]" a partir de uma hora).');
+    expect(p).not.toContain('Deduza quem falou');
+  });
+
+  it('instrução de dedução e presentes', () => {
+    const p = instrucoesRedacao(reuniaoExemplo.ficha, { semFalantes: true, presentes: [{ nome: 'Rebeca Marinho', funcao: 'Auditora' }] });
+    expect(p).toContain('Esta transcrição NÃO identifica quem fala');
+    expect(p).toContain('Deduza quem falou pelo contexto');
+    expect(p).toContain('[conferir]');
+    expect(p).toContain('- Presentes (marcados pelo usuário): Rebeca Marinho – Auditora');
+    expect(p).toContain('"falante": "Não identificado"');
+    expect(p).not.toContain('Cada linha é "[mm:ss] Nome: texto"');
+    expect(instrucoesRedacao(reuniaoExemplo.ficha, { semFalantes: true, presentes: [] }))
+      .toContain('- Presentes (marcados pelo usuário): (não informados)');
+  });
+
+  it('redigirAta com origem groq manda a instrução de dedução', async () => {
+    fetchMock.mockResolvedValueOnce(json(resposta({ discussao: 'x', encaminhamentos: [], naoRegistradas: [] })));
+    await redigirAta(semNomes('groq'), cfg);
+    const corpo = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(corpo.systemInstruction.parts[0].text).toContain('NÃO identifica quem fala');
+    expect(corpo.systemInstruction.parts[0].text).toContain('Rebeca Marinho – Auditora');
+    expect(corpo.contents[0].parts[0].text).toContain('[00:01] Bom dia.');
+  });
+});
