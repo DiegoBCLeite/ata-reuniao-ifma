@@ -1,81 +1,126 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { ehCancelamento } from '../ai/http';
-import { transcreverReuniao } from '../ai/transcrever';
-import type { Reuniao, Transcricao } from '../domain/types';
-import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
+import { NOME_OPCAO } from '../ai/motores';
+import { semFalantes } from '../ai/prompts';
+import type { Config, OpcaoTranscricao, Reuniao } from '../domain/types';
+import { aoMudarFila, cancelar, dispensar, enfileirar, tentarDeNovo, trocarOpcao, type VistaItem } from '../fila/fila';
+import { obterConfig, obterReuniao } from '../storage/db';
 import { ConferenciaFalantes } from './ConferenciaFalantes';
-import { ErroIA } from './componentes/ErroIA';
+import { PresencasSemFalantes } from './PresencasSemFalantes';
+import { EscolhaTranscricao, confirmarDownload, faltaChave } from './componentes/EscolhaTranscricao';
 import { navegar } from './router';
 
 type Fase =
-  | { tipo: 'carregando' } | { tipo: 'inexistente' } | { tipo: 'semChave' }
-  | { tipo: 'rodando'; etapa: string; pct: number }
-  | { tipo: 'erro'; erro: unknown }
-  | { tipo: 'conferir'; reuniao: Reuniao; transcricao: Transcricao };
+  | { tipo: 'carregando' } | { tipo: 'inexistente' }
+  | { tipo: 'conferir'; reuniao: Reuniao }
+  | { tipo: 'fila'; cfg: Config };
 
+/**
+ * Transcrição de uma reunião: escolher a opção e pôr na fila; acompanhar a fila; ao ficar pronta,
+ * conferir os falantes (Gemini) ou marcar as presenças (Groq e computador). Sair da tela não cancela nada.
+ */
 export function Processamento({ id }: { id: string }) {
   const [fase, setFase] = useState<Fase>({ tipo: 'carregando' });
-  const [tentativa, setTentativa] = useState(0);
+  const [item, setItem] = useState<VistaItem | undefined>();
+  const [filaLida, setFilaLida] = useState(false);
+  const [opcao, setOpcao] = useState<OpcaoTranscricao>('gemini');
+  const [trocando, setTrocando] = useState(false);
   const vivo = useRef(true);
   useEffect(() => () => { vivo.current = false; }, []);
 
   useEffect(() => {
-    let cancelado = false;
-    // sair da tela ou "Tentar de novo" cancela a transcrição em andamento (sem chamadas duplicadas)
-    const controle = new AbortController();
-    const mudar = (f: Fase) => { if (!cancelado && vivo.current) setFase(f); };
-    void (async () => {
+    let ativo = true;
+    let parar: (() => void) | undefined;
+    const mudar = (f: Fase) => { if (ativo && vivo.current) setFase(f); };
+    const abrirConferencia = async () => {
       const r = await obterReuniao(id);
       if (!r) return mudar({ tipo: 'inexistente' });
-      if (r.transcricao) return mudar({ tipo: 'conferir', reuniao: r, transcricao: r.transcricao });
+      if (r.transcricao) mudar({ tipo: 'conferir', reuniao: r });
+      return r;
+    };
+    void (async () => {
+      const r = await abrirConferencia();
+      if (!r) return;
+      if (r.transcricao) { void dispensar(id); return; }
       const cfg = await obterConfig();
-      if (!cfg.geminiKey) return mudar({ tipo: 'semChave' });
-      mudar({ tipo: 'rodando', etapa: 'Preparando…', pct: 0 });
-      try {
-        let atual = r;
-        const t = await transcreverReuniao(
-          r, cfg,
-          (etapa, pct) => mudar({ tipo: 'rodando', etapa, pct }),
-          async (parcial) => { atual = { ...atual, transcricaoParcial: parcial }; await salvarReuniao(atual); },
-          controle.signal,
-        );
-        if (cancelado) return;
-        // relê antes de gravar: se a reunião mudou nesse meio-tempo (plano B, outra aba), não sobrescreve
-        const agora = await obterReuniao(id);
-        if (!agora) return mudar({ tipo: 'inexistente' });
-        if (agora.transcricao || agora.estado !== r.estado) {
-          if (agora.transcricao) return mudar({ tipo: 'conferir', reuniao: agora, transcricao: agora.transcricao });
-          return mudar({ tipo: 'erro', erro: new Error('A reunião mudou enquanto a transcrição rodava. Tente de novo.') });
+      if (!ativo) return;
+      setOpcao(cfg.transcricaoPadrao ?? 'gemini');
+      mudar({ tipo: 'fila', cfg });
+      parar = aoMudarFila((itens) => {
+        if (!ativo) return;
+        const meu = itens.find((i) => i.reuniaoId === id);
+        setItem(meu);
+        setFilaLida(true);
+        if (meu?.estado === 'pronta' || meu?.estado === 'ja-transcrita') {
+          void dispensar(id).then(abrirConferencia);
         }
-        const salva: Reuniao = { ...agora, transcricaoParcial: atual.transcricaoParcial, transcricao: t, estado: 'transcrita' };
-        await salvarReuniao(salva);
-        mudar({ tipo: 'conferir', reuniao: salva, transcricao: t });
-      } catch (e) {
-        if (cancelado || ehCancelamento(e)) return;
-        mudar({ tipo: 'erro', erro: e });
-      }
+      });
     })();
-    return () => { cancelado = true; controle.abort(); };
-  }, [id, tentativa]);
+    return () => { ativo = false; parar?.(); };
+  }, [id]);
 
   if (fase.tipo === 'carregando') return <p>Carregando…</p>;
   if (fase.tipo === 'inexistente') return <main><h1>Reunião não encontrada</h1><a href="#/">Voltar ao início</a></main>;
-  if (fase.tipo === 'conferir') return <ConferenciaFalantes reuniao={fase.reuniao} transcricao={fase.transcricao} />;
+  if (fase.tipo === 'conferir') {
+    const t = fase.reuniao.transcricao!;
+    return semFalantes(t) ? <PresencasSemFalantes reuniao={fase.reuniao} /> : <ConferenciaFalantes reuniao={fase.reuniao} transcricao={t} />;
+  }
+  if (!filaLida) return <p>Carregando…</p>;
 
+  const { cfg } = fase;
   const irPlanoB = () => navegar(`/reuniao/${id}/planob`);
-  if (fase.tipo === 'semChave') {
-    return <ErroIA titulo="Processamento" semChave textoSemChave="Configure a chave do Gemini para transcrever a reunião." aoPlanoB={irPlanoB} />;
+  const transcrever = async (o: OpcaoTranscricao, acao: (id: string, o: OpcaoTranscricao) => Promise<void>) => {
+    if (!(await confirmarDownload(o, cfg))) return;
+    await acao(id, o);
+    setTrocando(false);
+  };
+  const escolha = (botao: string, acao: (id: string, o: OpcaoTranscricao) => Promise<void>) => (
+    <>
+      <EscolhaTranscricao cfg={cfg} valor={opcao} aoMudar={setOpcao} />
+      <button type="button" class="primario" disabled={!!faltaChave(opcao, cfg)} onClick={() => transcrever(opcao, acao)}>{botao}</button>
+    </>
+  );
+
+  if (!item) {
+    return (
+      <main>
+        <h1>Transcrever a reunião</h1>
+        {escolha('Transcrever', enfileirar)}
+        <p class="dica">A transcrição roda em segundo plano: você pode sair desta tela ou gravar outra reunião.</p>
+        <p><button type="button" class="secundario" onClick={irPlanoB}>Usar plano B</button></p>
+      </main>
+    );
   }
-  if (fase.tipo === 'erro') {
-    return <ErroIA titulo="Processamento" erro={fase.erro} aoTentar={() => setTentativa((n) => n + 1)} aoPlanoB={irPlanoB} />;
+  if (item.estado === 'erro') {
+    return (
+      <main>
+        <h1>Processamento</h1>
+        <p class="erros" role="alert">{item.erro || 'A transcrição falhou.'}</p>
+        <p class="dica">Opção usada: {NOME_OPCAO[item.opcao]}</p>
+        <div>
+          <button type="button" class="primario" onClick={() => void tentarDeNovo(id)}>Tentar de novo</button>
+          <button type="button" class="secundario" onClick={() => { setOpcao(item.opcao); setTrocando(true); }}>Trocar opção</button>
+          <button type="button" class="secundario" onClick={irPlanoB}>Usar plano B</button>
+        </div>
+        {trocando && <section class="cartao">{escolha('Usar esta opção', trocarOpcao)}</section>}
+        <p><a href="#/config">Abrir configurações</a></p>
+      </main>
+    );
   }
+  const pct = Math.round(item.pct ?? 0);
   return (
     <main>
       <h1>Processando a reunião</h1>
-      <p>{fase.etapa}</p>
-      <div class="nivel" role="progressbar" aria-label="Progresso" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fase.pct)}>
-        <div class="nivel-barra" style={{ width: `${Math.round(fase.pct)}%` }} />
-      </div>
+      {item.estado === 'na-fila'
+        ? <p>Na fila — aguardando as transcrições anteriores.</p>
+        : <>
+          <p>Transcrevendo com {NOME_OPCAO[item.opcao]}</p>
+          <p class="dica">{item.etapa ?? 'Preparando…'}</p>
+          <div class="nivel" role="progressbar" aria-label="Progresso" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
+            <div class="nivel-barra" style={{ width: `${pct}%` }} />
+          </div>
+        </>}
+      <p class="dica">Você pode sair desta tela: a transcrição continua em segundo plano.</p>
+      <button type="button" class="secundario" onClick={() => void cancelar(id)}>Cancelar</button>
     </main>
   );
 }

@@ -174,14 +174,14 @@ describe('Historico - revisão final', () => {
     expect(botoes[0].title).toMatch(/depois que a ata for redigida/);
   });
 
-  it('transcrita pela Groq abre o plano B', async () => {
+  it('transcrita pela Groq vai para processar', async () => {
     mocks.listarReunioes.mockResolvedValue([
       { ...rA, id: 'q', estado: 'transcrita', transcricao: { origem: 'groq', falantes: [], segmentos: [] } },
       { ...rA, id: 'm', estado: 'transcrita', transcricao: { origem: 'gemini', falantes: [], segmentos: [] } },
     ]);
     render(<Historico />);
     const botoes = await screen.findAllByText('Abrir');
-    fireEvent.click(botoes[0]); expect(window.location.hash).toBe('#/reuniao/q/planob');
+    fireEvent.click(botoes[0]); expect(window.location.hash).toBe('#/reuniao/q/processar');
     fireEvent.click(botoes[1]); expect(window.location.hash).toBe('#/reuniao/m/processar');
   });
 });

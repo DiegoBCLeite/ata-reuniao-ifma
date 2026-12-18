@@ -123,6 +123,14 @@ describe('PlanoB - revisão final', () => {
     expect(salva.ausentes).toEqual([{ pessoa: segundo, motivo: 'Licença' }]);
   });
 
+  it('transcrição deste computador já conferida: ainda pede as presenças (não identifica falantes)', async () => {
+    db.obterReuniao.mockResolvedValue({ ...base(), transcricao: { ...transcricao, origem: 'local' }, estado: 'conferida', ausentes: [] });
+    render(<PlanoB id="r1" />);
+    expect(await screen.findByText('3. Confira as presenças')).toBeTruthy();
+    expect(screen.getByText('A transcrição feita neste computador está pronta (sem identificar quem fala).')).toBeTruthy();
+    expect(groq.transcreverGroq).not.toHaveBeenCalled();
+  });
+
   it('não sobrescreve a edição manual sem confirmar', async () => {
     db.obterReuniao.mockResolvedValue({ ...base(), transcricao, estado: 'redigida', ataHtmlEditada: '<p>minha</p>' });
     const conf = vi.spyOn(window, 'confirm').mockReturnValue(false);

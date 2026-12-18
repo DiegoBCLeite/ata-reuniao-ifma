@@ -2,9 +2,11 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import { transcreverGroq } from '../ai/groq';
 import { ehCancelamento } from '../ai/http';
 import { ErroFormato, interpretarRespostaClaude, montarPacoteClaude } from '../ai/pacoteClaude';
+import { semFalantes } from '../ai/prompts';
 import type { Ausente, Pessoa, Reuniao } from '../domain/types';
 import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
 import { textoErroIA } from './componentes/ErroIA';
+import { MarcarPresencas, marcasIniciais, presencasDeMarcas, type Marca } from './componentes/MarcarPresencas';
 import { CONFIRMA_DESCARTE } from './resultadoUtil';
 import { navegar } from './router';
 
@@ -16,18 +18,6 @@ type Fase =
 
 /** Presenças já decididas: na conferência de falantes (Gemini) ou num uso anterior do plano B. */
 const presencasConfirmadas = (r: Reuniao) => r.estado === 'conferida' || r.estado === 'redigida';
-
-type Marca = { presente: boolean; motivo: string };
-
-/** Lista de convocados para marcar presença; parte do que já está salvo, se houver. */
-function marcasIniciais(r: Reuniao): Record<string, Marca> {
-  const marcas: Record<string, Marca> = {};
-  for (const c of r.ficha.convocados) {
-    const ausente = r.ausentes.find((a) => a.pessoa.nome === c.nome);
-    marcas[c.nome] = { presente: !ausente, motivo: ausente?.motivo ?? 'Ausente' };
-  }
-  return marcas;
-}
 
 export function PlanoB({ id }: { id: string }) {
   const [fase, setFase] = useState<Fase>({ tipo: 'carregando' });
@@ -96,7 +86,8 @@ export function PlanoB({ id }: { id: string }) {
 
   const reuniao = fase.reuniao;
   const daGroq = reuniao.transcricao?.origem === 'groq';
-  const manterPresencas = !daGroq && presencasConfirmadas(reuniao);
+  const doComputador = reuniao.transcricao?.origem === 'local';
+  const manterPresencas = !semFalantes(reuniao.transcricao!) && presencasConfirmadas(reuniao);
   const copiar = async () => {
     try {
       await navigator.clipboard.writeText(montarPacoteClaude(reuniao));
@@ -108,12 +99,7 @@ export function PlanoB({ id }: { id: string }) {
   };
   const presencas = (): { presentes: Pessoa[]; ausentes: Ausente[] } => {
     if (manterPresencas) return { presentes: reuniao.presentes, ausentes: reuniao.ausentes };
-    const convocados = reuniao.ficha.convocados;
-    return {
-      presentes: convocados.filter((c) => marcas[c.nome]?.presente ?? true),
-      ausentes: convocados.filter((c) => !(marcas[c.nome]?.presente ?? true))
-        .map((pessoa) => ({ pessoa, motivo: marcas[pessoa.nome]?.motivo.trim() || 'Ausente' })),
-    };
+    return presencasDeMarcas(reuniao.ficha.convocados, marcas);
   };
   const usar = async () => {
     try {
@@ -126,7 +112,6 @@ export function PlanoB({ id }: { id: string }) {
       setErroResposta(e instanceof ErroFormato ? e.message : 'Não foi possível usar esta resposta.');
     }
   };
-  const marcar = (nome: string, m: Partial<Marca>) => setMarcas({ ...marcas, [nome]: { ...marcas[nome], ...m } });
 
   return (
     <main>
@@ -134,6 +119,7 @@ export function PlanoB({ id }: { id: string }) {
       <section class="cartao">
         <h2>1. Transcrição pronta</h2>
         <p class="ok">{daGroq ? 'A Groq transcreveu o áudio (sem identificar quem fala).'
+          : doComputador ? 'A transcrição feita neste computador está pronta (sem identificar quem fala).'
           : manterPresencas ? 'Usando a transcrição já feita pelo Gemini, com os nomes e presenças conferidos.'
             : 'Usando a transcrição já feita pelo Gemini.'}</p>
       </section>
@@ -147,20 +133,7 @@ export function PlanoB({ id }: { id: string }) {
         <section class="cartao">
           <h2>3. Confira as presenças</h2>
           <p class="dica">A transcrição não identifica quem falou: marque quem esteve presente e o motivo de quem faltou.</p>
-          {reuniao.ficha.convocados.map((c) => {
-            const m = marcas[c.nome] ?? { presente: true, motivo: 'Ausente' };
-            return (
-              <div class="linha" key={c.nome}>
-                <label class="marcar"><input type="checkbox" checked={m.presente}
-                  onChange={(e) => marcar(c.nome, { presente: (e.currentTarget as HTMLInputElement).checked })} />
-                  {c.nome} — presente</label>
-                {!m.presente && (
-                  <input aria-label={`Motivo da ausência de ${c.nome}`} value={m.motivo}
-                    onInput={(e) => marcar(c.nome, { motivo: (e.currentTarget as HTMLInputElement).value })} />
-                )}
-              </div>
-            );
-          })}
+          <MarcarPresencas convocados={reuniao.ficha.convocados} marcas={marcas} aoMudar={setMarcas} />
         </section>
       )}
       <section class="cartao">

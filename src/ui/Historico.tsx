@@ -16,7 +16,6 @@ const mb = (bytes: number) => (bytes / MB).toFixed(1).replace('.', ',') + ' MB';
 const dataBR = (iso: unknown) => (typeof iso === 'string' && iso ? iso.split('-').reverse().join('/') : '—');
 
 function rotaDe(r: Reuniao): string {
-  if (r.estado === 'transcrita' && r.transcricao?.origem === 'groq') return `/reuniao/${r.id}/planob`;
   if (r.estado === 'gravada' || r.estado === 'transcrita') return `/reuniao/${r.id}/processar`;
   if (r.estado === 'conferida' || r.estado === 'redigida') return `/reuniao/${r.id}/resultado`;
   return `/reuniao/${r.id}/gravar`;
