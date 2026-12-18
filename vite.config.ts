@@ -13,8 +13,16 @@ export default defineConfig({
       manifest: manifestoPwa,
       workbox: {
         // Só o "casco" do app é pré-armazenado. Chamadas às APIs (Gemini, Groq)
-        // nunca passam pelo cache: não há runtimeCaching.
+        // nunca passam pelo cache.
         globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+        // A transcrição neste computador (thread do Whisper e o motor .wasm, ~28 MB) só é baixada
+        // quando a opção é usada; depois fica guardada para funcionar sem internet.
+        globIgnores: ['**/whisperWorker-*.js'],
+        runtimeCaching: [{
+          urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/(whisperWorker-.*\.js|.*\.wasm)$/.test(url.pathname),
+          handler: 'CacheFirst',
+          options: { cacheName: 'transcricao-local', expiration: { maxEntries: 6 } },
+        }],
         navigateFallback: 'index.html',
         navigateFallbackDenylist: [/exemplo-ata\.html$/],
       },

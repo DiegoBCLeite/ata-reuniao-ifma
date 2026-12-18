@@ -5,11 +5,15 @@ const m = vi.hoisted(() => {
   const inst: { opts?: any; duracaoSeg: number; estado?: string; iniciar: any; pausar: any; retomar: any; encerrar: any } = {
     duracaoSeg: 42, iniciar: undefined, pausar: undefined, retomar: undefined, encerrar: undefined,
   };
-  return { inst, instancias: [] as unknown[], obterReuniao: vi.fn(), salvarReuniao: vi.fn(), proximaPosicaoAudio: vi.fn(), listarMicrofones: vi.fn() };
+  return { inst, instancias: [] as unknown[], obterReuniao: vi.fn(), salvarReuniao: vi.fn(), proximaPosicaoAudio: vi.fn(), listarMicrofones: vi.fn(),
+    obterConfig: vi.fn(), enfileirar: vi.fn(), modeloBaixado: vi.fn() };
 });
 vi.mock('../../src/storage/db', () => ({
-  obterReuniao: m.obterReuniao, salvarReuniao: m.salvarReuniao, proximaPosicaoAudio: m.proximaPosicaoAudio,
+  obterReuniao: m.obterReuniao, salvarReuniao: m.salvarReuniao, proximaPosicaoAudio: m.proximaPosicaoAudio, obterConfig: m.obterConfig,
 }));
+vi.mock('../../src/fila/fila', () => ({ aoMudarFila: vi.fn(() => () => {}), enfileirar: m.enfileirar ?? vi.fn(),
+  cancelar: vi.fn(), tentarDeNovo: vi.fn(), trocarOpcao: vi.fn(), dispensar: vi.fn() }));
+vi.mock('../../src/ai/local/local', () => ({ modeloBaixado: m.modeloBaixado, suporteLocal: vi.fn(async () => ({ ok: true })) }));
 vi.mock('../../src/recording/recovery', () => ({ reunioesInterrompidas: async () => [] }));
 vi.mock('../../src/recording/recorder', () => ({
   listarMicrofones: m.listarMicrofones,
@@ -99,6 +103,32 @@ describe('Gravacao', () => {
     expect(r.estado).toBe('gravada');
     expect(r.duracaoSeg).toBe(120);
     expect(r.ficha.horaFim).toMatch(/^\d\d:\d\d$/);
+  });
+
+  it('Encerrar e transcrever depois enfileira com a opção padrão e volta ao início', async () => {
+    m.obterConfig.mockResolvedValue({ padroes: {}, transcricaoPadrao: 'local' });
+    m.modeloBaixado.mockResolvedValue(true);
+    m.enfileirar.mockResolvedValue(undefined);
+    await iniciarGravacao();
+    fireEvent.click(screen.getByText('Encerrar'));
+    fireEvent.click(await screen.findByText('Encerrar e transcrever depois'));
+    await waitFor(() => expect(window.location.hash).toBe('#/'));
+    expect(ultimoSalvo().estado).toBe('gravada');
+    expect(m.enfileirar).toHaveBeenCalledWith('r1', 'local');
+  });
+
+  it('Encerrar e transcrever depois: recusar o download não enfileira, mas volta ao início', async () => {
+    m.obterConfig.mockResolvedValue({ padroes: {}, transcricaoPadrao: 'local' });
+    m.modeloBaixado.mockResolvedValue(false);
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    await iniciarGravacao();
+    fireEvent.click(screen.getByText('Encerrar'));
+    fireEvent.click(await screen.findByText('Encerrar e transcrever depois'));
+    await waitFor(() => expect(window.location.hash).toBe('#/'));
+    expect(confirmar).toHaveBeenCalled();
+    expect(m.enfileirar).not.toHaveBeenCalled();
+    expect(ultimoSalvo().estado).toBe('gravada');
+    confirmar.mockRestore();
   });
 
   it('cancelar a confirmação mantém a gravação', async () => {

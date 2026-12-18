@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Reuniao } from '../domain/types';
 import { reunioesInterrompidas } from '../recording/recovery';
 import { salvarReuniao } from '../storage/db';
+import { FilaTranscricoes } from './componentes/FilaTranscricoes';
 import { AvisosSync, StatusSync } from './componentes/Sincronizacao';
 import { navegar } from './router';
 import { obterSessao, sessoesAtivas } from './sessaoGravacao';
@@ -41,6 +42,7 @@ export function Home() {
           ))}
         </section>
       )}
+      <FilaTranscricoes />
       {sessoesAtivas().length > 0 && (
         <p class="dica">Encerre a gravação em andamento antes de começar uma nova reunião.</p>
       )}

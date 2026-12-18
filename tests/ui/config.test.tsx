@@ -5,6 +5,8 @@ const db = vi.hoisted(() => ({
   obterConfig: vi.fn(), salvarConfig: vi.fn(), listarGrupos: vi.fn(), excluirGrupo: vi.fn(),
 }));
 vi.mock('../../src/storage/db', () => db);
+const local = vi.hoisted(() => ({ suporteLocal: vi.fn(), modeloBaixado: vi.fn() }));
+vi.mock('../../src/ai/local/local', () => local);
 
 import { Config } from '../../src/ui/Config';
 import { Grupos } from '../../src/ui/Grupos';
@@ -15,6 +17,7 @@ beforeEach(() => {
     modeloWhisper: 'whisper-large-v3-turbo', padroes: {},
   });
   db.salvarConfig.mockResolvedValue(undefined);
+  local.suporteLocal.mockResolvedValue({ ok: true, placa: 'nvidia ada RTX 4050' });
   db.listarGrupos.mockResolvedValue([{ id: 'g1', nome: 'Meu grupo', base: { convocados: [{ nome: 'A', funcao: 'B' }] } }]);
   db.excluirGrupo.mockResolvedValue(undefined);
 });
@@ -42,6 +45,28 @@ describe('Config', () => {
     expect(c.padroes.sigla).toBe('DE-SJP');
     expect(c.padroes.secretario).toEqual({ nome: 'Maria', funcao: '' });
     expect(await screen.findByText('Configuração salva.')).toBeTruthy();
+  });
+});
+
+describe('Config — transcrição', () => {
+  it('salva a transcrição padrão e o modelo, e mostra a placa de vídeo', async () => {
+    render(<Config />);
+    expect(await screen.findByText('Placa de vídeo em uso: nvidia ada RTX 4050')).toBeTruthy();
+    fireEvent.click(await screen.findByLabelText(/Neste computador/));
+    fireEvent.change(screen.getByLabelText('Modelo deste computador'), { target: { value: 'turbo' } });
+    fireEvent.click(screen.getByText('Salvar configuração'));
+    await waitFor(() => expect(db.salvarConfig).toHaveBeenCalled());
+    const c = db.salvarConfig.mock.calls[0][0];
+    expect(c.transcricaoPadrao).toBe('local');
+    expect(c.modeloLocal).toBe('turbo');
+  });
+
+  it('sem suporte mostra o motivo e não oferece Neste computador', async () => {
+    local.suporteLocal.mockResolvedValue({ ok: false, motivo: 'sem WebGPU' });
+    render(<Config />);
+    expect(await screen.findByText('Este navegador não permite a transcrição neste computador (sem WebGPU).')).toBeTruthy();
+    expect(screen.queryByLabelText(/Neste computador/)).toBeNull();
+    expect(screen.queryByLabelText('Modelo deste computador')).toBeNull();
   });
 });
 

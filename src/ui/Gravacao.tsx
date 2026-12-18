@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { EstadoReuniao, Reuniao } from '../domain/types';
 import { Gravador, listarMicrofones, type EventoGravador } from '../recording/recorder';
-import { obterReuniao, proximaPosicaoAudio, salvarReuniao } from '../storage/db';
+import { obterReuniao, proximaPosicaoAudio, salvarReuniao, obterConfig } from '../storage/db';
 import { FaixaAviso } from './componentes/FaixaAviso';
+import { enfileirar } from '../fila/fila';
+import { confirmarDownload } from './componentes/EscolhaTranscricao';
 import { navegar } from './router';
 import { encerrarSessao, obterSessao, registrarSessao, sessoesAtivas, type Sessao } from './sessaoGravacao';
 
@@ -137,7 +139,8 @@ export function Gravacao({ id }: { id: string }) {
     await gravar({ marcacoes: [...atual.current.marcacoes, sessao.current.gravador.duracaoSeg] });
   };
 
-  const encerrar = async () => {
+  /** Encerra e salva como gravada. `depois`: põe na fila com a opção padrão e volta ao início, pronto para a próxima. */
+  const encerrar = async (depois = false) => {
     setConfirmando(false);
     if (!atual.current || !sessao.current) return;
     try {
@@ -147,9 +150,18 @@ export function Gravacao({ id }: { id: string }) {
         estado: 'gravada', duracaoSeg,
         ficha: { ...atual.current.ficha, horaFim: horaAgora() },
       });
-      navegar(`/reuniao/${id}/processar`);
     } catch {
       setEvento('erro');
+      return;
+    }
+    if (!depois) { navegar(`/reuniao/${id}/processar`); return; }
+    try {
+      const cfg = await obterConfig();
+      const opcao = cfg.transcricaoPadrao ?? 'gemini';
+      // recusou o download: a reunião fica gravada (dá para transcrever depois pelo histórico)
+      if (await confirmarDownload(opcao, cfg)) await enfileirar(id, opcao);
+    } finally {
+      navegar('/');
     }
   };
 
@@ -207,7 +219,8 @@ export function Gravacao({ id }: { id: string }) {
       {confirmando && (
         <div class="confirmacao" role="alertdialog" aria-label="Confirmar encerramento">
           <p>Encerrar a reunião? Não será possível continuar esta gravação depois.</p>
-          <button type="button" class="perigo" onClick={encerrar}>Sim, encerrar</button>
+          <button type="button" class="perigo" onClick={() => encerrar()}>Sim, encerrar</button>
+          <button type="button" class="primario" onClick={() => encerrar(true)}>Encerrar e transcrever depois</button>
           <button type="button" class="secundario" onClick={() => setConfirmando(false)}>Continuar gravando</button>
         </div>
       )}

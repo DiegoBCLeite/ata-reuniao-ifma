@@ -4,6 +4,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/pr
 const mocks = vi.hoisted(() => ({ reunioesInterrompidas: vi.fn(), salvarReuniao: vi.fn() }));
 vi.mock('../../src/recording/recovery', () => ({ reunioesInterrompidas: mocks.reunioesInterrompidas }));
 vi.mock('../../src/storage/db', () => ({ salvarReuniao: mocks.salvarReuniao }));
+vi.mock('../../src/fila/fila', () => ({ aoMudarFila: vi.fn(() => () => {}) }));
 
 import { Home } from '../../src/ui/Home';
 import { reuniaoExemplo } from '../fixtures/reuniaoExemplo';

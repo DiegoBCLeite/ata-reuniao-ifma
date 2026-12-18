@@ -32,9 +32,32 @@ O app usa dois serviços de IA. Cada um pede uma "chave", que é como uma senha 
 2. Escolha o microfone e toque para iniciar.
 3. **Deixe a tela ligada e o celular no carregador.** Se a tela apagar ou você trocar de aplicativo, o Android pode interromper a gravação. O app avisa quando isso acontece, mas o ideal é não deixar acontecer.
 4. Use **Marcar momento** para anotar um ponto importante e **Pausar** nos intervalos.
-5. Ao terminar, toque em **Encerrar**: o app já abre o processamento da reunião. Confira os falantes, revise o rascunho (principalmente os trechos `[conferir]`) e copie para o SUAP.
+5. Ao terminar, toque em **Encerrar**. Há dois caminhos:
+   - **Sim, encerrar**: o app abre a transcrição da reunião na hora.
+   - **Encerrar e transcrever depois**: a reunião entra na fila de transcrição e o app volta ao início, pronto para gravar a próxima. Ideal para reuniões seguidas.
+
+   Depois, confira os falantes (ou marque as presenças), revise o rascunho (principalmente os trechos `[conferir]`) e copie para o SUAP.
 
 O áudio é salvo em blocos a cada 30 segundos, então um problema no meio da reunião não perde o que já foi gravado.
+
+### Opções de transcrição
+
+Em **Configuração → Transcrição padrão** você escolhe a opção que vem marcada. Ao transcrever uma reunião, ela pode ser trocada só para aquela reunião.
+
+- **Gemini:** identifica quem fala. Precisa da chave e de internet.
+- **Groq:** rápida. Precisa da chave e não identifica quem fala.
+- **Neste computador:** grátis e funciona sem internet depois do primeiro uso. Não identifica quem fala. Só aparece no computador, em navegadores com WebGPU (Chrome ou Edge atualizados). Leva cerca de 20 minutos por hora de reunião.
+
+Quando a transcrição não identifica quem fala (Groq ou computador), o app pede para você marcar quem esteve presente. A ata deduz quem falou pelo contexto e marca essas atribuições com `[conferir]`.
+
+**Fila em segundo plano.** Toda transcrição entra numa fila, que aparece no início em **Transcrições**: "Na fila", "Transcrevendo — 40%", "Pronta para conferir" ou "Erro" (com **Tentar de novo** e **Trocar opção**). Uma reunião é transcrita por vez, na ordem em que entraram, enquanto você navega ou grava outra reunião. Se o app for fechado, a transcrição continua do trecho onde parou quando você abrir de novo. Com o app fechado, nada é transcrito.
+
+**Primeiro uso no computador.** O app baixa o modelo de transcrição uma única vez e pede confirmação antes: **Turbo leve**, cerca de 560 MB (padrão), ou **Turbo**, cerca de 1,6 GB e mais preciso (escolha em Configuração → Modelo deste computador). O modelo fica guardado no navegador. Se o navegador apagá-lo para liberar espaço, o app pede confirmação de novo antes de baixar.
+
+**Para usar a placa de vídeo dedicada no Windows.** Em notebooks com duas placas, o navegador costuma usar a integrada, que é mais lenta. Em Configuração, a linha **Placa de vídeo em uso** mostra qual está sendo usada. Para trocar:
+1. Abra **Configurações do Windows → Sistema → Tela → Gráficos**, escolha o navegador (Chrome ou Edge), clique em **Opções** e marque **Alto desempenho**. Feche e abra o navegador de novo.
+2. Se não mudar, abra `chrome://flags/#force-high-performance-gpu` (ou `edge://flags/#force-high-performance-gpu`), ative a opção e reinicie o navegador.
+3. Em placas NVIDIA, também dá para escolher no **Painel de controle NVIDIA → Gerenciar configurações 3D → Configurações do programa**: selecione o navegador e o "Processador NVIDIA de alto desempenho".
 
 ## 4. Plano B (se o Gemini falhar)
 
@@ -48,7 +71,7 @@ Se a cota gratuita do Gemini acabar ou a internet cair, o app tenta de novo algu
 
 ## 6. Onde ficam os dados
 
-Tudo (áudios, transcrições, atas, chaves) fica no armazenamento do navegador do **seu aparelho**. Nada é guardado em servidor do projeto. Se você ligar a sincronização (seção 7), uma cópia das reuniões, dos áudios, dos grupos e dos padrões vai para uma pasta oculta do **seu** Google Drive; as chaves de API não vão. O áudio só sai do aparelho para ser enviado ao Gemini (ou à Groq no plano B), usando a sua chave.
+Tudo (áudios, transcrições, atas, chaves) fica no armazenamento do navegador do **seu aparelho**. Nada é guardado em servidor do projeto. Se você ligar a sincronização (seção 7), uma cópia das reuniões, dos áudios, dos grupos e dos padrões vai para uma pasta oculta do **seu** Google Drive; as chaves de API não vão. O áudio só sai do aparelho para ser enviado ao Gemini (ou à Groq), usando a sua chave. Com a opção **Neste computador**, o áudio não sai do aparelho.
 
 > **Atenção:** limpar os dados do navegador (ou do site, ou desinstalar o app) apaga **as reuniões e também as chaves de API**. Antes, exporte as reuniões que quiser manter (Histórico → **Exportar**) e guarde suas chaves em local seguro para colá-las de novo.
 
