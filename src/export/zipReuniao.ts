@@ -83,8 +83,9 @@ export async function importarReuniao(zip: Blob): Promise<Reuniao> {
     }
     await salvarReuniao(importada);
   } catch (e) {
-    try { await excluirAudio(importada.id); } catch { /* melhor esforço */ }
-    try { await excluirReuniao(importada.id); } catch { /* melhor esforço */ }
+    // limpeza local: { remota: true } não registra exclusão (senão a sincronização apagaria no outro aparelho)
+    try { await excluirAudio(importada.id, { remota: true }); } catch { /* melhor esforço */ }
+    try { await excluirReuniao(importada.id, { remota: true }); } catch { /* melhor esforço */ }
     throw new Error('Não foi possível importar a reunião (espaço insuficiente ou erro de armazenamento).', { cause: e });
   }
   return importada;

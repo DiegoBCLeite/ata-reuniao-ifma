@@ -83,9 +83,46 @@ async function registrarExclusao(tipo: Exclusao['tipo'], id: string, opts?: Opco
   await (await db()).put('exclusoes', { tipo, id, em: Date.now() });
 }
 
+const emGravacao = (r?: Reuniao) => r?.estado === 'gravando' || r?.estado === 'pausada';
+function semMarcas(r: Reuniao): Reuniao {
+  const { origemRemota: _o, sobrescreveuRemota: _s, ...resto } = r;
+  return resto;
+}
+
 export async function salvarReuniao(r: Reuniao, opts?: OpcoesGravacao): Promise<void> {
-  await (await db()).put('reunioes', opts?.remota ? r : { ...r, atualizadaEm: Date.now() });
+  const tx = (await db()).transaction('reunioes', 'readwrite');
+  const atual = await tx.store.get(r.id);
+  let nova: Reuniao;
+  if (opts?.remota) {
+    nova = { ...semMarcas(r), origemRemota: true };
+  } else {
+    // a tela carregou uma versão anterior à que veio do outro aparelho: guarda a marca para a sincronização
+    const sobrescreve = atual?.sobrescreveuRemota || (atual?.origemRemota && r.atualizadaEm !== atual.atualizadaEm);
+    nova = { ...semMarcas(r), atualizadaEm: Date.now(), ...(sobrescreve ? { sobrescreveuRemota: true } : {}) };
+  }
+  await Promise.all([tx.store.put(nova), tx.done]);
   mudou(opts);
+}
+
+/**
+ * Grava a versão vinda do outro aparelho só se a local ainda for a que a sincronização leu
+ * (mesmo atualizadaEm, ou ausente) e não estiver gravando. Devolve false se algo mudou no meio.
+ */
+export async function salvarReuniaoRemotaSeIgual(r: Reuniao, esperado: { existe: boolean; atualizadaEm?: number }): Promise<boolean> {
+  const tx = (await db()).transaction('reunioes', 'readwrite');
+  const atual = await tx.store.get(r.id);
+  const igual = atual ? esperado.existe && atual.atualizadaEm === esperado.atualizadaEm && !emGravacao(atual) : !esperado.existe;
+  if (igual) await tx.store.put({ ...semMarcas(r), origemRemota: true });
+  await tx.done;
+  return igual;
+}
+
+/** Depois de enviar a versão indicada, tira a marca de sobrescrita (se ninguém salvou de novo no meio). */
+export async function marcarReuniaoEnviada(id: string, versao: number | undefined): Promise<void> {
+  const tx = (await db()).transaction('reunioes', 'readwrite');
+  const atual = await tx.store.get(id);
+  if (atual && atual.atualizadaEm === versao && atual.sobrescreveuRemota) await tx.store.put(semMarcas(atual));
+  await tx.done;
 }
 export async function obterReuniao(id: string): Promise<Reuniao | undefined> {
   return (await db()).get('reunioes', id);
@@ -205,6 +242,9 @@ export async function salvarConfig(c: Config, opts?: OpcoesGravacao): Promise<vo
 
 export async function listarExclusoes(): Promise<Exclusao[]> {
   return (await db()).getAll('exclusoes');
+}
+export async function removerExclusao(tipo: Exclusao['tipo'], id: string): Promise<void> {
+  await (await db()).delete('exclusoes', [tipo, id]);
 }
 export async function registrarExclusoes(lista: Exclusao[]): Promise<void> {
   const tx = (await db()).transaction('exclusoes', 'readwrite');

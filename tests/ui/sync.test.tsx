@@ -12,6 +12,7 @@ const s = vi.hoisted(() => {
     sincronizarAgora: vi.fn(async () => {}),
     entrarComGoogle: vi.fn(async () => {}),
     sairDoGoogle: vi.fn(async () => {}),
+    recuperarVersao: vi.fn(async () => 'nova'),
   };
 });
 vi.mock('../../src/sync/agendador', () => s);
@@ -37,6 +38,12 @@ describe('StatusSync (início)', () => {
     act(() => s.emitir({ tipo: 'reentrar' }));
     expect(screen.getByText('Entre de novo com o Google')).toBeTruthy();
   });
+  it('reentrar tem botão que entra de novo (toque do usuário abre a janela do Google)', async () => {
+    s.estado = { tipo: 'reentrar' };
+    render(<StatusSync />);
+    fireEvent.click(screen.getByText('Entrar de novo'));
+    await waitFor(() => expect(s.entrarComGoogle).toHaveBeenCalled());
+  });
 });
 
 describe('AvisosSync (início)', () => {
@@ -46,6 +53,13 @@ describe('AvisosSync (início)', () => {
     expect(screen.getByText(/A reunião "Conselho" foi alterada nos dois aparelhos; ficou a versão do outro aparelho \(18\/12\/2026 09:30\)\./)).toBeTruthy();
     fireEvent.click(screen.getByText('Ok'));
     expect(s.dispensarAviso).toHaveBeenCalledWith('a');
+  });
+  it('com cópia guardada, Recuperar a outra versão chama a recuperação', async () => {
+    const aviso = { reuniaoId: 'a', titulo: 'C', ficou: 'deste aparelho', em: 1, copiaId: 'c1' };
+    s.avisos = [aviso];
+    render(<AvisosSync />);
+    fireEvent.click(screen.getByText('Recuperar a outra versão'));
+    await waitFor(() => expect(s.recuperarVersao).toHaveBeenCalledWith(aviso));
   });
 });
 

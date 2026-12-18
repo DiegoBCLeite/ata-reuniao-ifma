@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
-  aoMudarEstado, dispensarAviso, entrarComGoogle, sairDoGoogle, sincronizarAgora, type EstadoSync,
+  aoMudarEstado, dispensarAviso, entrarComGoogle, recuperarVersao, sairDoGoogle, sincronizarAgora, type EstadoSync,
 } from '../../sync/agendador';
 import type { Aviso } from '../../sync/motor';
 import { Campo } from './Campo';
@@ -36,21 +36,41 @@ export function StatusSync() {
   const texto = textoEstado(estado);
   if (!texto) return null;
   const alerta = estado.tipo === 'reentrar' || estado.tipo === 'erro';
-  return <p class={alerta ? 'erros' : 'dica'}><a href="#/config">{texto}</a></p>;
+  return (
+    <p class={alerta ? 'erros' : 'dica'}>
+      <a href="#/config">{texto}</a>
+      {estado.tipo === 'reentrar' && (
+        <> <button type="button" class="secundario" onClick={() => void entrarComGoogle().catch(() => {})}>Entrar de novo</button></>
+      )}
+    </p>
+  );
 }
 
 /** Avisos de conflito (a mesma reunião alterada nos dois aparelhos). */
 export function AvisosSync() {
   const [, avisos] = useSync();
+  const [erro, setErro] = useState('');
+  const recuperar = async (a: Aviso) => {
+    setErro('');
+    try {
+      await recuperarVersao(a);
+      // a cópia aparece no Histórico como "(versão recuperada)"
+      location.hash = '#/historico';
+    } catch (e) {
+      setErro(e instanceof Error ? e.message : String(e));
+    }
+  };
   if (avisos.length === 0) return null;
   return (
     <section class="banner" role="status">
       {avisos.map((a) => (
         <div key={a.reuniaoId} class="banner-item">
           <span>A reunião "{a.titulo}" foi alterada nos dois aparelhos; ficou a versão {a.ficou} ({dataHora(a.em)}).</span>
+          {a.copiaId && <button type="button" class="secundario" onClick={() => void recuperar(a)}>Recuperar a outra versão</button>}
           <button type="button" class="secundario" onClick={() => dispensarAviso(a.reuniaoId)}>Ok</button>
         </div>
       ))}
+      {erro && <p class="erros" role="alert">{erro}</p>}
     </section>
   );
 }

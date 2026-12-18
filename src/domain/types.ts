@@ -23,6 +23,10 @@ export type Reuniao = { id: string; criadaEm: number; estado: EstadoReuniao; fic
   falantesAlterados?: boolean;
   /** Carimbo (ms) da última alteração, usado pela sincronização. */
   atualizadaEm?: number;
+  /** Interno da sincronização: a versão guardada veio do outro aparelho. */
+  origemRemota?: boolean;
+  /** Interno da sincronização: uma tela salvou por cima da versão que veio de lá (a próxima rodada guarda a de lá como cópia). */
+  sobrescreveuRemota?: boolean;
   transcricaoParcial?: { blocosConcluidos: number; dados: unknown } };  // retomada da Tarefa 7
 export type Grupo = { id: string; nome: string; base: Partial<Ficha>; atualizadoEm?: number };
 export type Config = { geminiKey?: string; groqKey?: string; modeloTranscricao: string;

@@ -1,7 +1,7 @@
 import { aoMudarDados, obterConfig } from '../storage/db';
 import { criarDrive, ErroAutenticacao, type Drive } from './drive';
 import { criarSessaoGoogle, type SessaoGoogle } from './google';
-import { sincronizar, type Aviso } from './motor';
+import { recuperarCopiaConflito, sincronizar, type Aviso, type Resultado } from './motor';
 
 export type EstadoSync =
   | { tipo: 'desligada' }
@@ -13,7 +13,8 @@ export type EstadoSync =
 
 type Deps = {
   obterSessao: () => Promise<SessaoGoogle | undefined>;
-  motor: (drive: Drive, progresso: (texto: string) => void) => Promise<{ avisos: Aviso[] }>;
+  motor: (drive: Drive, progresso: (texto: string) => void) => Promise<Resultado>;
+  recuperar: (drive: Drive, copiaId: string) => Promise<{ id: string }>;
   esperaMs: number;
   agora: () => number;
 };
@@ -32,7 +33,9 @@ export async function sessaoPadrao(): Promise<SessaoGoogle | undefined> {
   return s;
 }
 
-const PADRAO: Deps = { obterSessao: sessaoPadrao, motor: sincronizar, esperaMs: 5000, agora: () => Date.now() };
+const PADRAO: Deps = {
+  obterSessao: sessaoPadrao, motor: sincronizar, recuperar: recuperarCopiaConflito, esperaMs: 5000, agora: () => Date.now(),
+};
 let deps: Deps = PADRAO;
 let estado: EstadoSync = { tipo: 'desligada' };
 const ouvintes = new Set<(e: EstadoSync, avisos: Aviso[]) => void>();
@@ -73,18 +76,27 @@ async function rodada(): Promise<void> {
   emitir({ tipo: 'sincronizando', texto: 'Sincronizando…' });
   try {
     const drive = criarDrive(() => sessao.token());
-    const { avisos } = await deps.motor(drive, (texto) => emitir({ tipo: 'sincronizando', texto }));
+    const { avisos, erros = [], pendente } = await deps.motor(drive, (texto) => emitir({ tipo: 'sincronizando', texto }));
     if (avisos.length) {
       const novos = new Set(avisos.map((a) => a.reuniaoId));
       localStorage.setItem(CHAVE_AVISOS, JSON.stringify([...lerAvisos().filter((a) => !novos.has(a.reuniaoId)), ...avisos]));
     }
     const agora = deps.agora();
     localStorage.setItem(CHAVE_ULTIMA, String(agora));
+    // algo mudou aqui durante a rodada: outra rodada depois da espera
+    if (pendente) agendar();
+    if (erros.length) return emitir({ tipo: 'erro', mensagem: `Parte não sincronizou — ${erros.join('; ')}`, ultima: agora });
     emitir({ tipo: 'ok', ultima: agora });
   } catch (e) {
     if (e instanceof ErroAutenticacao) return emitir({ tipo: 'reentrar' });
     emitir({ tipo: 'erro', mensagem: e instanceof Error ? e.message : String(e), ultima: ultima() });
   }
+}
+
+/** Uma aba ou janela por vez (duas abas criariam arquivos repetidos no Drive). */
+function comTrava(fn: () => Promise<void>): Promise<void> {
+  const locks = (navigator as Navigator & { locks?: LockManager }).locks;
+  return locks ? locks.request('ata-sync', fn) : fn();
 }
 
 /** Sincroniza já. Se uma rodada estiver em andamento, roda outra logo depois dela (nunca duas ao mesmo tempo). */
@@ -97,7 +109,7 @@ export function sincronizarAgora(): Promise<void> {
     try {
       do {
         deNovo = false;
-        await rodada();
+        await comTrava(rodada);
       } while (deNovo);
     } finally {
       execucao = undefined;
@@ -152,4 +164,13 @@ export async function sairDoGoogle(): Promise<void> {
   const sessao = await deps.obterSessao();
   await sessao?.sair();
   emitir({ tipo: 'desligada' });
+}
+
+/** Salva aqui, como reunião nova, a versão que perdeu num conflito. Devolve o id da reunião nova. */
+export async function recuperarVersao(aviso: Aviso): Promise<string> {
+  const sessao = await deps.obterSessao();
+  if (!sessao || !aviso.copiaId) throw new Error('A cópia desta versão não está disponível.');
+  const nova = await deps.recuperar(criarDrive(() => sessao.token()), aviso.copiaId);
+  dispensarAviso(aviso.reuniaoId);
+  return nova.id;
 }

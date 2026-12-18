@@ -64,6 +64,8 @@ O app pode manter os mesmos dados nos dois aparelhos, usando uma pasta oculta do
 
 Depois disso o app sincroniza sozinho ao abrir, alguns segundos depois de cada alteração e ao encerrar uma gravação; também há o botão **Sincronizar agora**. Se a mesma reunião for alterada nos dois aparelhos, fica a versão mais recente e o app avisa no início (a outra versão fica guardada no Drive). Uma reunião que ainda está sendo gravada só aparece no outro aparelho depois de encerrada.
 
+O login do Google vale por cerca de 1 hora. Depois disso, o início mostra **Entre de novo com o Google** com o botão **Entrar de novo**: um toque e a sincronização continua (o Google não deixa o app abrir essa janela sozinho). Se uma reunião for alterada nos dois aparelhos, o aviso no início oferece **Recuperar a outra versão**, que a traz como uma reunião nova no Histórico. Mantenha a data e a hora dos dois aparelhos automáticas: a versão "mais recente" é decidida pelo relógio de cada um.
+
 ---
 
 ## Para desenvolvedores

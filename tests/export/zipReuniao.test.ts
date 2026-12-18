@@ -129,6 +129,8 @@ describe('importação atômica e validação', () => {
     // o original segue intacto (2 segmentos) e nenhum id novo ficou listado com áudio
     expect((await obterSegmentosAudio('r1')).length).toBe(2);
     for (const r of await listarReunioes()) expect(await temAudio(r.id)).toBe(r.id === 'r1');
+    // a limpeza da importação que falhou não marca nada como excluído (a sincronização apagaria no outro aparelho)
+    expect(await db.listarExclusoes()).toEqual([]);
   });
 
   it.each([

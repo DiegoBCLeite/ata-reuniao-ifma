@@ -106,7 +106,7 @@ describe('sincronizar — reuniões', () => {
     expect((await obterReuniao('a'))!.ficha.motivo).toBe('de lá');
     const conflito = [...d.arquivos.values()].find((a) => a.nome.startsWith('conflito-reuniao-a-'))!;
     expect(JSON.parse(conflito.conteudo as string).ficha.motivo).toBe('daqui');
-    expect(avisos).toEqual([{ reuniaoId: 'a', titulo: 'de lá', ficou: 'do outro aparelho', em: 30 }]);
+    expect(avisos).toEqual([{ reuniaoId: 'a', titulo: 'de lá', ficou: 'do outro aparelho', em: 30, copiaId: [...d.arquivos].find(([, x]) => x === conflito)![0] }]);
   });
 
   it('primeira sincronização com versões diferentes nos dois lados conta como conflito', async () => {
@@ -185,7 +185,8 @@ describe('sincronizar — exclusões, grupos e padrões', () => {
 
   it('reunião excluída no outro aparelho some daqui', async () => {
     await salvarReuniao(r('a'));
-    d.doOutro('excluidos.json', JSON.stringify([{ tipo: 'reuniao', id: 'a', em: 1 }]), 1);
+    const em = Date.now() + 1000; // excluída lá depois da última alteração daqui
+    d.doOutro('excluidos.json', JSON.stringify([{ tipo: 'reuniao', id: 'a', em }]), em);
     await sincronizar(d.drive);
     expect(await listarReunioes()).toEqual([]);
   });
@@ -219,5 +220,121 @@ describe('sincronizar — exclusões, grupos e padrões', () => {
     expect(JSON.parse(txt).padroes.setor).toBe('DE');
     expect(txt).not.toContain('SEGREDO');
     expect(txt).not.toContain('"G"');
+  });
+});
+
+/** Drive que executa `antes` na primeira vez que o arquivo `nome` é baixado (simula o usuário mexendo no meio da rodada). */
+function comGancho(base: Drive, nome: string, antes: () => Promise<void>): Drive {
+  let feito = false;
+  return {
+    ...base,
+    async baixarTexto(id) {
+      const a = (await base.listar()).find((x) => x.id === id);
+      if (!feito && a?.nome === nome) { feito = true; await antes(); }
+      return base.baixarTexto(id);
+    },
+  };
+}
+
+describe('revisão — alterações durante a sincronização', () => {
+  it('edição feita aqui durante a rodada não é sobrescrita pela versão de lá', async () => {
+    await salvarReuniao(r('a', { atualizadaEm: 10 }), { remota: true });
+    await salvarEstadoSync({ chave: 'reuniao-a.json', versao: 10 });
+    d.doOutro('reuniao-a.json', JSON.stringify(r('a', { atualizadaEm: 30, ficha: { ...reuniaoExemplo.ficha, motivo: 'de lá' } })), 30);
+    const drive = comGancho(d.drive, 'reuniao-a.json', async () => {
+      const atual = (await obterReuniao('a'))!;
+      await salvarReuniao({ ...atual, ficha: { ...atual.ficha, motivo: 'editado aqui' } });
+    });
+    const res = await sincronizar(drive);
+    expect((await obterReuniao('a'))!.ficha.motivo).toBe('editado aqui');
+    expect(res.pendente).toBe(true);
+    // a rodada seguinte vê os dois lados alterados: conflito com cópia, nada some
+    const { avisos } = await sincronizar(d.drive);
+    expect(avisos).toHaveLength(1);
+    expect([...d.arquivos.values()].some((x) => x.nome.startsWith('conflito-reuniao-a-'))).toBe(true);
+  });
+
+  it('gravação iniciada aqui durante a rodada não é sobrescrita', async () => {
+    await salvarReuniao(r('a', { estado: 'ficha', atualizadaEm: 10 }), { remota: true });
+    await salvarEstadoSync({ chave: 'reuniao-a.json', versao: 10 });
+    d.doOutro('reuniao-a.json', JSON.stringify(r('a', { estado: 'ficha', atualizadaEm: 30 })), 30);
+    const drive = comGancho(d.drive, 'reuniao-a.json', async () => {
+      await salvarReuniao({ ...(await obterReuniao('a'))!, estado: 'gravando' });
+    });
+    await sincronizar(drive);
+    expect((await obterReuniao('a'))!.estado).toBe('gravando');
+  });
+
+  it('tela aberta com cópia antiga: salvar por cima do que veio de lá vira conflito com cópia', async () => {
+    await salvarReuniao(r('a', { atualizadaEm: 10 }), { remota: true });
+    await salvarEstadoSync({ chave: 'reuniao-a.json', versao: 10 });
+    d.doOutro('reuniao-a.json', JSON.stringify(r('a', { atualizadaEm: 10 })), 10);
+    const tela = (await obterReuniao('a'))!;
+    d.doOutro('reuniao-a.json', JSON.stringify(r('a', { atualizadaEm: 30, ficha: { ...reuniaoExemplo.ficha, motivo: 'de lá' } })), 30);
+    await sincronizar(d.drive);
+    await salvarReuniao({ ...tela, ficha: { ...tela.ficha, motivo: 'tela' } });
+    const { avisos } = await sincronizar(d.drive);
+    const copia = [...d.arquivos.values()].find((x) => x.nome.startsWith('conflito-reuniao-a-'))!;
+    expect(JSON.parse(copia.conteudo as string).ficha.motivo).toBe('de lá');
+    expect(avisos[0]).toMatchObject({ reuniaoId: 'a', ficou: 'deste aparelho' });
+    expect(JSON.parse(d.porNome('reuniao-a.json')!.conteudo as string).origemRemota).toBeUndefined();
+  });
+
+  it('tela que recarregou depois do download salva sem conflito', async () => {
+    d.doOutro('reuniao-a.json', JSON.stringify(r('a', { atualizadaEm: 30 })), 30);
+    await sincronizar(d.drive);
+    const tela = (await obterReuniao('a'))!;
+    await salvarReuniao({ ...tela, ficha: { ...tela.ficha, motivo: 'novo' } });
+    const { avisos } = await sincronizar(d.drive);
+    expect(avisos).toEqual([]);
+    expect([...d.arquivos.values()].some((x) => x.nome.startsWith('conflito-'))).toBe(false);
+  });
+});
+
+describe('revisão — exclusões', () => {
+  it('reunião reimportada depois de excluída volta a existir (exclusão mais antiga que a versão)', async () => {
+    await salvarReuniao(r('a'));
+    await sincronizar(d.drive);
+    await excluirReuniao('a');
+    await sincronizar(d.drive);
+    await new Promise((res) => setTimeout(res, 5));
+    await salvarReuniao(r('a', { ficha: { ...reuniaoExemplo.ficha, motivo: 'reimportada' } }));
+    await sincronizar(d.drive);
+    expect((await obterReuniao('a'))!.ficha.motivo).toBe('reimportada');
+    expect(d.porNome('reuniao-a.json')).toBeDefined();
+    expect(JSON.parse(d.porNome('excluidos.json')!.conteudo as string)).toEqual([]);
+  });
+
+  it('exclusão vinda de lá não apaga reunião que está gravando aqui', async () => {
+    await salvarReuniao(r('g', { estado: 'gravando', atualizadaEm: 10 }), { remota: true });
+    await anexarBlocoAudio('g', 0, new Blob([new Uint8Array([1])]), 0, 0, 30);
+    d.doOutro('excluidos.json', JSON.stringify([{ tipo: 'reuniao', id: 'g', em: 20 }, { tipo: 'audio', id: 'g', em: 20 }]), 20);
+    await sincronizar(d.drive);
+    expect((await obterReuniao('g'))?.estado).toBe('gravando');
+    expect(await obterSegmentosAudio('g')).toHaveLength(1);
+  });
+});
+
+describe('revisão — falhas por item e recuperação', () => {
+  it('um arquivo com defeito não impede o resto', async () => {
+    d.doOutro('reuniao-ruim.json', '{ quebrado', 5);
+    d.doOutro('reuniao-boa.json', JSON.stringify(r('boa', { atualizadaEm: 5 })), 5);
+    d.doOutro('grupos.json', JSON.stringify([{ id: 'g1', nome: 'G', base: {}, atualizadaEm: 1 }]), 1);
+    const res = await sincronizar(d.drive);
+    expect(await obterReuniao('boa')).toBeDefined();
+    expect((await listarGrupos()).map((g) => g.id)).toEqual(['g1']);
+    expect(res.erros).toHaveLength(1);
+  });
+
+  it('o aviso de conflito traz a cópia, que pode ser recuperada como uma reunião nova', async () => {
+    await salvarReuniao(r('a', { atualizadaEm: 40, ficha: { ...reuniaoExemplo.ficha, motivo: 'daqui' } }), { remota: true });
+    d.doOutro('reuniao-a.json', JSON.stringify(r('a', { atualizadaEm: 30, ficha: { ...reuniaoExemplo.ficha, motivo: 'de lá' } })), 30);
+    const { avisos } = await sincronizar(d.drive);
+    expect(avisos[0].copiaId).toBeTruthy();
+    const { recuperarCopiaConflito } = await import('../../src/sync/motor');
+    const nova = await recuperarCopiaConflito(d.drive, avisos[0].copiaId!);
+    expect(nova.id).not.toBe('a');
+    expect(nova.ficha.motivo).toBe('de lá (versão recuperada)');
+    expect((await obterReuniao(nova.id))!.ficha.motivo).toBe('de lá (versão recuperada)');
   });
 });

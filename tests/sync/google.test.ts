@@ -50,35 +50,49 @@ describe('criarSessaoGoogle', () => {
     expect(pedidos).toHaveLength(1);
   });
 
-  it('token vencido (a menos de 1 min do fim) é renovado sem tela', async () => {
-    respostas.push({ access_token: 'T1', expires_in: 3600 }, { access_token: 'T2', expires_in: 3600 });
+  it('token perto de vencer não abre janela sozinho (navegador bloquearia): pede para entrar de novo', async () => {
+    respostas.push({ access_token: 'T1', expires_in: 3600 });
     const s = criarSessaoGoogle('CID', carregar);
     await s.entrar();
     vi.setSystemTime(1_000_000 + 3_550_000);
-    expect(await s.token()).toBe('T2');
-    expect(pedidos[1].prompt).toBe('');
+    await expect(s.token()).rejects.toBeInstanceOf(ErroAutenticacao);
+    expect(pedidos).toHaveLength(1);
   });
 
-  it('sem token em memória (app reaberto) pede com prompt vazio', async () => {
+  it('app reaberto dentro da validade usa o token guardado, sem janela', async () => {
+    respostas.push({ access_token: 'T1', expires_in: 3600 });
+    await criarSessaoGoogle('CID', carregar).entrar();
+    const reaberta = criarSessaoGoogle('CID', carregar);
+    expect(await reaberta.token()).toBe('T1');
+    expect(pedidos).toHaveLength(1);
+  });
+
+  it('token guardado de outro ID do cliente não vale', async () => {
+    respostas.push({ access_token: 'T1', expires_in: 3600 });
+    await criarSessaoGoogle('CID', carregar).entrar();
+    await expect(criarSessaoGoogle('OUTRO', carregar).token()).rejects.toBeInstanceOf(ErroAutenticacao);
+  });
+
+  it('entrar de novo (já consentiu antes) usa prompt vazio', async () => {
     localStorage.setItem('sync.conectado', '1');
     respostas.push({ access_token: 'T9', expires_in: 3600 });
     const s = criarSessaoGoogle('CID', carregar);
-    expect(await s.token()).toBe('T9');
+    await s.entrar();
     expect(pedidos[0].prompt).toBe('');
+    expect(await s.token()).toBe('T9');
   });
 
-  it('pedidos simultâneos compartilham uma só renovação', async () => {
-    localStorage.setItem('sync.conectado', '1');
+  it('dois toques em entrar compartilham um só pedido', async () => {
     respostas.push({ access_token: 'T9', expires_in: 3600 });
     const s = criarSessaoGoogle('CID', carregar);
-    expect(await Promise.all([s.token(), s.token()])).toEqual(['T9', 'T9']);
+    await Promise.all([s.entrar(), s.entrar()]);
     expect(pedidos).toHaveLength(1);
   });
 
   it('erro do Google vira ErroAutenticacao', async () => {
     respostas.push({ error: 'interaction_required' });
     const s = criarSessaoGoogle('CID', carregar);
-    await expect(s.token()).rejects.toBeInstanceOf(ErroAutenticacao);
+    await expect(s.entrar()).rejects.toBeInstanceOf(ErroAutenticacao);
   });
 
   it('sair revoga o token e esquece a conexão', async () => {
@@ -88,5 +102,6 @@ describe('criarSessaoGoogle', () => {
     await s.sair();
     expect(revoke).toHaveBeenCalledWith('T1', expect.any(Function));
     expect(s.conectado()).toBe(false);
+    await expect(criarSessaoGoogle('CID', carregar).token()).rejects.toBeInstanceOf(ErroAutenticacao);
   });
 });

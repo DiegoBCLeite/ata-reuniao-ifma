@@ -137,3 +137,49 @@ describe('entrar e sair', () => {
     await expect(entrarComGoogle()).rejects.toThrow('Preencha o ID do cliente Google');
   });
 });
+
+describe('revisão — agendador', () => {
+  it('erros em itens isolados: estado erro com a mensagem, mas a sincronização do resto conta', async () => {
+    motor.mockResolvedValueOnce({ avisos: [], erros: ['Reunião X: falhou'], pendente: false });
+    iniciar();
+    await sincronizarAgora();
+    expect(estados.at(-1)).toEqual({ tipo: 'erro', mensagem: 'Parte não sincronizou — Reunião X: falhou', ultima: 123 });
+    expect(localStorage.getItem('sync.ultima')).toBe('123');
+  });
+
+  it('algo mudou durante a rodada: roda de novo depois da espera', async () => {
+    motor.mockResolvedValueOnce({ avisos: [], erros: [], pendente: true });
+    iniciar();
+    await vi.advanceTimersByTimeAsync(0); // rodada inicial, que devolve pendente
+    expect(motor).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(motor).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(motor).toHaveBeenCalledTimes(2);
+  });
+
+  it('com navigator.locks, a rodada roda sob a trava "ata-sync" (uma aba por vez)', async () => {
+    const nomes: string[] = [];
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request: async (nome: string, fn: () => Promise<void>) => { nomes.push(nome); return fn(); } },
+    });
+    iniciar();
+    await sincronizarAgora();
+    expect(nomes).toEqual(['ata-sync']);
+    expect(motor).toHaveBeenCalledTimes(1);
+    delete (navigator as any).locks;
+  });
+
+  it('recuperarVersao baixa a cópia como reunião nova e dispensa o aviso', async () => {
+    const { recuperarVersao } = await import('../../src/sync/agendador');
+    const recuperar = vi.fn(async () => ({ id: 'nova' }));
+    const aviso: Aviso = { reuniaoId: 'a', titulo: 'T', ficou: 'deste aparelho', em: 1, copiaId: 'c1' };
+    motor.mockResolvedValueOnce({ avisos: [aviso], erros: [], pendente: false });
+    iniciar({ recuperar });
+    await sincronizarAgora();
+    expect(await recuperarVersao(aviso)).toBe('nova');
+    expect(recuperar).toHaveBeenCalledWith(expect.anything(), 'c1');
+    expect(ultimosAvisos).toEqual([]);
+  });
+});

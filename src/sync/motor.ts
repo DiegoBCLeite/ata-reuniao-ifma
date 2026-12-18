@@ -1,13 +1,25 @@
 import type { Config, Exclusao, Grupo, Reuniao } from '../domain/types';
 import {
   apagarEstadoSync, excluirAudio, excluirGrupo, excluirReuniao, gravarSegmentoAudio, listarExclusoes, listarGrupos,
-  listarReunioes, obterConfig, obterEstadosSync, obterReuniao, obterSegmentosAudio, registrarExclusoes, salvarConfig,
-  salvarEstadoSync, salvarGrupo, salvarReuniao, segmentosDeAudio,
+  listarReunioes, marcarReuniaoEnviada, obterConfig, obterEstadosSync, obterReuniao, obterSegmentosAudio,
+  registrarExclusoes, removerExclusao, salvarConfig, salvarEstadoSync, salvarGrupo, salvarReuniao,
+  salvarReuniaoRemotaSeIgual, segmentosDeAudio,
 } from '../storage/db';
-import type { ArquivoDrive, Drive } from './drive';
+import { ErroAutenticacao, type ArquivoDrive, type Drive } from './drive';
 
-export type Aviso = { reuniaoId: string; titulo: string; ficou: 'deste aparelho' | 'do outro aparelho'; em: number };
+export type Aviso = {
+  reuniaoId: string; titulo: string; ficou: 'deste aparelho' | 'do outro aparelho'; em: number;
+  /** Arquivo no Drive com a versão que perdeu, para recuperar como reunião nova. */
+  copiaId?: string;
+};
 export type Decisao = 'nada' | 'enviar' | 'baixar' | 'conflito-local' | 'conflito-remoto';
+export type Resultado = {
+  avisos: Aviso[];
+  /** Falhas em itens isolados (o resto sincronizou). */
+  erros: string[];
+  /** Algo mudou aqui durante a rodada: vale rodar de novo em seguida. */
+  pendente: boolean;
+};
 
 const JSON_MIME = 'application/json';
 const EXCLUIDOS = 'excluidos.json';
@@ -18,6 +30,7 @@ const nomeAudio = (id: string, segmento: number) => `audio-${id}-${segmento}.web
 const RE_REUNIAO = /^reuniao-(.+)\.json$/;
 const RE_AUDIO = /^audio-(.+)-(\d+)\.webm$/;
 const emGravacao = (r?: Reuniao) => r?.estado === 'gravando' || r?.estado === 'pausada';
+const chaveExclusao = (e: Pick<Exclusao, 'tipo' | 'id'>) => `${e.tipo}:${e.id}`;
 
 /**
  * Decide o que fazer com um item a partir das versões local (L), remota (R) e da última sincronização (B).
@@ -35,9 +48,9 @@ export function decidir(L: number | undefined, R: number | undefined, B: number 
   return L > R ? 'conflito-local' : 'conflito-remoto';
 }
 
-/** Reunião como vai para o Drive: sem o estado interno da transcrição em andamento. */
+/** Reunião como vai para o Drive: sem o estado interno da transcrição em andamento nem as marcas da sincronização. */
 function paraEnvio(r: Reuniao): string {
-  const { transcricaoParcial: _parcial, ...resto } = r;
+  const { transcricaoParcial: _p, origemRemota: _o, sobrescreveuRemota: _s, ...resto } = r;
   return JSON.stringify(resto);
 }
 
@@ -46,7 +59,18 @@ type Contexto = {
   remotos: Map<string, ArquivoDrive>;
   progresso: (texto: string) => void;
   avisos: Aviso[];
+  erros: string[];
+  pendente: boolean;
 };
+
+async function tentar(c: Contexto, rotulo: string, fn: () => Promise<void>) {
+  try {
+    await fn();
+  } catch (e) {
+    if (e instanceof ErroAutenticacao) throw e;
+    c.erros.push(`${rotulo}: ${e instanceof Error ? e.message : String(e)}`);
+  }
+}
 
 async function enviarJson(c: Contexto, nome: string, texto: string, versao: number): Promise<ArquivoDrive> {
   const a = await c.drive.enviar(nome, texto, JSON_MIME, versao, c.remotos.get(nome)?.id);
@@ -61,26 +85,45 @@ async function apagarRemoto(c: Contexto, nome: string) {
   c.remotos.delete(nome);
 }
 
+/**
+ * Uma exclusão só vale para o que é mais antigo que ela. Reunião gravando aqui, reimportada ou editada
+ * depois da exclusão (aqui ou lá) desfaz a exclusão.
+ */
+async function exclusaoSuperada(c: Contexto, e: Exclusao): Promise<boolean> {
+  if (e.tipo === 'grupo') return false;
+  const local = await obterReuniao(e.id);
+  if (emGravacao(local)) return true;
+  if (e.tipo === 'reuniao') {
+    const remota = c.remotos.get(nomeReuniao(e.id));
+    return (local?.atualizadaEm ?? 0) > e.em || (remota?.versao ?? 0) > e.em;
+  }
+  // áudio: só volta se há áudio aqui de novo (reimportado) numa reunião alterada depois da exclusão
+  return (local?.atualizadaEm ?? 0) > e.em && (await segmentosDeAudio(e.id)).length > 0;
+}
+
 /** Une as exclusões dos dois lados e as aplica nos dois. Devolve o conjunto "tipo:id" excluído. */
 async function sincronizarExclusoes(c: Contexto): Promise<Set<string>> {
   const remoto = c.remotos.get(EXCLUIDOS);
   const remotas: Exclusao[] = remoto ? JSON.parse(await c.drive.baixarTexto(remoto.id)) : [];
-  const locais = await listarExclusoes();
   const todas = new Map<string, Exclusao>();
-  for (const e of [...remotas, ...locais]) {
-    const k = `${e.tipo}:${e.id}`;
-    const atual = todas.get(k);
-    if (!atual || e.em > atual.em) todas.set(k, e);
+  for (const e of [...remotas, ...(await listarExclusoes())]) {
+    const atual = todas.get(chaveExclusao(e));
+    if (!atual || e.em > atual.em) todas.set(chaveExclusao(e), e);
   }
-  const lista = [...todas.values()].sort((a, b) => `${a.tipo}:${a.id}`.localeCompare(`${b.tipo}:${b.id}`));
-  await registrarExclusoes(lista);
-  const chavesRemotas = new Set(remotas.map((e) => `${e.tipo}:${e.id}`));
-  if (!remoto || lista.some((e) => !chavesRemotas.has(`${e.tipo}:${e.id}`))) {
-    await enviarJson(c, EXCLUIDOS, JSON.stringify(lista), Math.max(0, ...lista.map((e) => e.em)));
+  const validas: Exclusao[] = [];
+  for (const e of todas.values()) {
+    if (await exclusaoSuperada(c, e)) await removerExclusao(e.tipo, e.id);
+    else validas.push(e);
+  }
+  validas.sort((a, b) => chaveExclusao(a).localeCompare(chaveExclusao(b)));
+  await registrarExclusoes(validas);
+  const chavesRemotas = remotas.map(chaveExclusao).sort().join('|');
+  if (!remoto || chavesRemotas !== validas.map(chaveExclusao).join('|')) {
+    await enviarJson(c, EXCLUIDOS, JSON.stringify(validas), Math.max(0, ...validas.map((e) => e.em)));
   }
 
   const estados = await obterEstadosSync();
-  for (const e of lista) {
+  for (const e of validas) {
     if (e.tipo === 'reuniao') {
       if (await obterReuniao(e.id)) await excluirReuniao(e.id, { remota: true });
       await apagarRemoto(c, nomeReuniao(e.id));
@@ -95,7 +138,7 @@ async function sincronizarExclusoes(c: Contexto): Promise<Set<string>> {
     }
     if (e.tipo === 'grupo' && (await listarGrupos()).some((g) => g.id === e.id)) await excluirGrupo(e.id, { remota: true });
   }
-  return new Set(todas.keys());
+  return new Set(validas.map(chaveExclusao));
 }
 
 async function sincronizarReuniao(c: Contexto, id: string, local: Reuniao | undefined, B: number | undefined) {
@@ -106,39 +149,49 @@ async function sincronizarReuniao(c: Contexto, id: string, local: Reuniao | unde
   let decisao = decidir(L, R, B);
   // reunião gravando ou pausada aqui nunca é sobrescrita: a versão de lá vira cópia de conflito
   if (emGravacao(local) && (decisao === 'baixar' || decisao === 'conflito-remoto')) decisao = 'conflito-local';
+  // uma tela salvou por cima da versão que veio de lá: a de lá vira cópia, em vez de sumir
+  if (decisao === 'enviar' && local?.sobrescreveuRemota && remoto) decisao = 'conflito-local';
 
   const baixarRemota = async (): Promise<Reuniao> => {
     const r = JSON.parse(await c.drive.baixarTexto(remoto!.id)) as Reuniao;
     return { ...r, atualizadaEm: R, transcricaoParcial: local?.transcricaoParcial };
   };
-  const guardarConflito = (texto: string) =>
-    c.drive.enviar(`conflito-reuniao-${id}-${Date.now()}.json`, texto, JSON_MIME, 0);
+  const guardarConflito = async (texto: string) =>
+    (await c.drive.enviar(`conflito-reuniao-${id}-${Date.now()}.json`, texto, JSON_MIME, 0)).id;
+  /** Grava a versão de lá só se nada mudou aqui desde a leitura; senão, deixa para a próxima rodada. */
+  const gravarRemota = async (r: Reuniao): Promise<boolean> => {
+    const ok = await salvarReuniaoRemotaSeIgual(r, { existe: !!local, atualizadaEm: local?.atualizadaEm });
+    if (!ok) c.pendente = true;
+    return ok;
+  };
 
   switch (decisao) {
     case 'nada':
       break;
     case 'enviar':
       await enviarJson(c, nome, paraEnvio(local!), L!);
+      await marcarReuniaoEnviada(id, local!.atualizadaEm);
       break;
     case 'baixar': {
       const r = await baixarRemota();
       // ainda gravando no outro aparelho: espera terminar, para não parecer gravação interrompida aqui
       if (emGravacao(r)) return;
-      await salvarReuniao(r, { remota: true });
+      if (!(await gravarRemota(r))) return;
       break;
     }
     case 'conflito-local': {
-      await guardarConflito(await c.drive.baixarTexto(remoto!.id));
+      const copiaId = await guardarConflito(await c.drive.baixarTexto(remoto!.id));
       await enviarJson(c, nome, paraEnvio(local!), L!);
-      c.avisos.push({ reuniaoId: id, titulo: local!.ficha.motivo, ficou: 'deste aparelho', em: L! });
+      await marcarReuniaoEnviada(id, local!.atualizadaEm);
+      c.avisos.push({ reuniaoId: id, titulo: local!.ficha.motivo, ficou: 'deste aparelho', em: L!, copiaId });
       break;
     }
     case 'conflito-remoto': {
       const r = await baixarRemota();
       if (emGravacao(r)) return;
-      await guardarConflito(paraEnvio(local!));
-      await salvarReuniao(r, { remota: true });
-      c.avisos.push({ reuniaoId: id, titulo: r.ficha.motivo, ficou: 'do outro aparelho', em: R! });
+      const copiaId = await guardarConflito(paraEnvio(local!));
+      if (!(await gravarRemota(r))) return;
+      c.avisos.push({ reuniaoId: id, titulo: r.ficha.motivo, ficou: 'do outro aparelho', em: R!, copiaId });
       break;
     }
   }
@@ -157,6 +210,12 @@ async function sincronizarAudio(c: Contexto, id: string) {
   if (faltamLa.length > 0) {
     const blobs = new Map((await obterSegmentosAudio(id)).map((s) => [s.segmento, s.blob]));
     for (const s of faltamLa) {
+      // a gravação pode ter recomeçado durante a rodada: o trecho aberto nunca sobe
+      const agora = await obterReuniao(id);
+      if (emGravacao(agora)) {
+        const aberto = Math.max(-1, ...(await segmentosDeAudio(id)).map((x) => x.segmento));
+        if (s.segmento >= aberto) continue;
+      }
       c.progresso('Enviando áudio…');
       const nome = nomeAudio(id, s.segmento);
       const a = await c.drive.enviar(nome, blobs.get(s.segmento)!, 'audio/webm', s.fimSeg, undefined,
@@ -222,15 +281,18 @@ async function sincronizarPadroes(c: Contexto) {
   }
 }
 
-/** Sincroniza tudo com a pasta do app no Drive. Uma falha no meio deixa os dados locais intactos. */
-export async function sincronizar(drive: Drive, progresso: (texto: string) => void = () => {}): Promise<{ avisos: Aviso[] }> {
+/**
+ * Sincroniza tudo com a pasta do app no Drive. Um item com defeito não impede os outros (vai para `erros`);
+ * login recusado e falha nas exclusões interrompem a rodada. Os dados locais nunca são apagados por uma falha.
+ */
+export async function sincronizar(drive: Drive, progresso: (texto: string) => void = () => {}): Promise<Resultado> {
   progresso('Verificando o Drive…');
   const remotos = new Map<string, ArquivoDrive>();
   for (const a of await drive.listar()) {
     const atual = remotos.get(a.nome);
     if (!atual || a.versao > atual.versao) remotos.set(a.nome, a);
   }
-  const c: Contexto = { drive, remotos, progresso, avisos: [] };
+  const c: Contexto = { drive, remotos, progresso, avisos: [], erros: [], pendente: false };
 
   const excluidos = await sincronizarExclusoes(c);
 
@@ -244,15 +306,30 @@ export async function sincronizar(drive: Drive, progresso: (texto: string) => vo
   const estados = await obterEstadosSync();
   for (const id of ids) {
     if (excluidos.has(`reuniao:${id}`)) continue;
-    await sincronizarReuniao(c, id, locais.get(id), estados.get(nomeReuniao(id))?.versao);
+    await tentar(c, `Reunião ${locais.get(id)?.ficha.motivo ?? id}`,
+      () => sincronizarReuniao(c, id, locais.get(id), estados.get(nomeReuniao(id))?.versao));
   }
   for (const id of ids) {
     if (excluidos.has(`reuniao:${id}`) || excluidos.has(`audio:${id}`)) continue;
-    await sincronizarAudio(c, id);
+    await tentar(c, `Áudio da reunião ${locais.get(id)?.ficha.motivo ?? id}`, () => sincronizarAudio(c, id));
   }
 
   progresso('Sincronizando grupos e padrões…');
-  await sincronizarGrupos(c, excluidos);
-  await sincronizarPadroes(c);
-  return { avisos: c.avisos };
+  await tentar(c, 'Grupos', () => sincronizarGrupos(c, excluidos));
+  await tentar(c, 'Padrões da ficha', () => sincronizarPadroes(c));
+  return { avisos: c.avisos, erros: c.erros, pendente: c.pendente };
+}
+
+/** Baixa a cópia guardada num conflito e a salva aqui como uma reunião nova (sem o áudio). */
+export async function recuperarCopiaConflito(drive: Drive, copiaId: string): Promise<Reuniao> {
+  const r = JSON.parse(await drive.baixarTexto(copiaId)) as Reuniao;
+  const { origemRemota: _o, sobrescreveuRemota: _s, transcricaoParcial: _p, ...resto } = r;
+  const nova: Reuniao = {
+    ...resto,
+    id: crypto.randomUUID(),
+    estado: emGravacao(r) ? 'gravada' : r.estado,
+    ficha: { ...r.ficha, motivo: `${r.ficha.motivo} (versão recuperada)` },
+  };
+  await salvarReuniao(nova);
+  return nova;
 }
