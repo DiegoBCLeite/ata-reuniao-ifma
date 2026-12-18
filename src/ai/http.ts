@@ -1,4 +1,4 @@
-export type Provedor = 'Gemini' | 'Groq';
+export type Provedor = 'Gemini' | 'Groq' | 'Google Drive';
 /** "o Gemini", "a Groq": para concordar as mensagens. */
 export const artigo = (p: Provedor) => (p === 'Groq' ? 'a' : 'o');
 const de = (p: Provedor) => `${p === 'Groq' ? 'da' : 'do'} ${p}`;
