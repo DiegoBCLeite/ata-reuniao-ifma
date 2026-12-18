@@ -48,9 +48,21 @@ Se a cota gratuita do Gemini acabar ou a internet cair, o app tenta de novo algu
 
 ## 6. Onde ficam os dados
 
-Tudo (áudios, transcrições, atas, chaves) fica no armazenamento do navegador do **seu aparelho**. Nada é guardado em servidor do projeto. O áudio só sai do aparelho para ser enviado ao Gemini (ou à Groq no plano B), usando a sua chave.
+Tudo (áudios, transcrições, atas, chaves) fica no armazenamento do navegador do **seu aparelho**. Nada é guardado em servidor do projeto. Se você ligar a sincronização (seção 7), uma cópia das reuniões, dos áudios, dos grupos e dos padrões vai para uma pasta oculta do **seu** Google Drive; as chaves de API não vão. O áudio só sai do aparelho para ser enviado ao Gemini (ou à Groq no plano B), usando a sua chave.
 
 > **Atenção:** limpar os dados do navegador (ou do site, ou desinstalar o app) apaga **as reuniões e também as chaves de API**. Antes, exporte as reuniões que quiser manter (Histórico → **Exportar**) e guarde suas chaves em local seguro para colá-las de novo.
+
+## 7. Sincronizar o celular e o computador
+
+O app pode manter os mesmos dados nos dois aparelhos, usando uma pasta oculta do seu Google Drive (não aparece na lista de arquivos e não custa nada). É preciso liberar o login do Google uma única vez:
+
+1. Entre em https://console.cloud.google.com com a sua conta Google e crie um projeto (por exemplo, "Ata IFMA").
+2. Em **APIs e serviços → Biblioteca**, procure **Google Drive API** e clique em **Ativar**.
+3. Em **APIs e serviços → Tela de consentimento OAuth** (ou **Google Auth Platform**): tipo **Externo**, nome do app "Ata IFMA", seu e-mail como contato. Em **Público-alvo**, deixe em **Teste** e adicione o seu e-mail como usuário de teste. Em **Acesso a dados**, adicione o escopo `.../auth/drive.appdata`.
+4. Em **Credenciais → Criar credenciais → ID do cliente OAuth**: tipo **Aplicativo da Web**. Em **Origens JavaScript autorizadas**, adicione `https://diegobcleite.github.io` e `http://localhost:5173`. Salve e copie o **ID do cliente** (termina em `.apps.googleusercontent.com`).
+5. No app, em **Configuração → Sincronização entre aparelhos**, cole o ID do cliente e toque em **Entrar com Google**. Faça isso no celular e no computador, com a mesma conta.
+
+Depois disso o app sincroniza sozinho ao abrir, alguns segundos depois de cada alteração e ao encerrar uma gravação; também há o botão **Sincronizar agora**. Se a mesma reunião for alterada nos dois aparelhos, fica a versão mais recente e o app avisa no início (a outra versão fica guardada no Drive). Uma reunião que ainda está sendo gravada só aparece no outro aparelho depois de encerrada.
 
 ---
 
