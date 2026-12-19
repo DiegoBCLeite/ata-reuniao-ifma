@@ -262,6 +262,21 @@ export async function apagarEstadoSync(chave: string): Promise<void> {
   await (await db()).delete('sync', chave);
 }
 
+/**
+ * Grava só o andamento da transcrição: não carimba atualizadaEm nem dispara a sincronização
+ * (o campo nunca vai para o outro aparelho). Recusa se a reunião sumiu ou já tem transcrição.
+ */
+export async function salvarParcial(id: string, p: Reuniao['transcricaoParcial']): Promise<'ok' | 'transcrita' | 'inexistente'> {
+  const tx = (await db()).transaction('reunioes', 'readwrite');
+  const atual = await tx.store.get(id);
+  let res: 'ok' | 'transcrita' | 'inexistente' = 'ok';
+  if (!atual) res = 'inexistente';
+  else if (atual.transcricao) res = 'transcrita';
+  else await tx.store.put({ ...atual, transcricaoParcial: p });
+  await tx.done;
+  return res;
+}
+
 // Fila de transcrição: só deste aparelho, não dispara a sincronização (não chama mudou()).
 export async function listarFila(): Promise<ItemFila[]> {
   return (await (await db()).getAll('fila')).sort((a, b) => a.entrouEm - b.entrouEm);

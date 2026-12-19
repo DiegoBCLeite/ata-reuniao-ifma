@@ -4,7 +4,7 @@ import { Gravador, listarMicrofones, type EventoGravador } from '../recording/re
 import { obterReuniao, proximaPosicaoAudio, salvarReuniao, obterConfig } from '../storage/db';
 import { FaixaAviso } from './componentes/FaixaAviso';
 import { enfileirar } from '../fila/fila';
-import { confirmarDownload } from './componentes/EscolhaTranscricao';
+import { comConfirmacao } from './componentes/EscolhaTranscricao';
 import { navegar } from './router';
 import { encerrarSessao, obterSessao, registrarSessao, sessoesAtivas, type Sessao } from './sessaoGravacao';
 
@@ -159,7 +159,7 @@ export function Gravacao({ id }: { id: string }) {
       const cfg = await obterConfig();
       const opcao = cfg.transcricaoPadrao ?? 'gemini';
       // recusou o download: a reunião fica gravada (dá para transcrever depois pelo histórico)
-      if (await confirmarDownload(opcao, cfg)) await enfileirar(id, opcao);
+      await comConfirmacao(opcao, cfg, (a) => (a ? enfileirar(id, opcao, a) : enfileirar(id, opcao)));
     } finally {
       navegar('/');
     }

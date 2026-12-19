@@ -45,4 +45,8 @@ export type Exclusao = { tipo: 'reuniao' | 'audio' | 'grupo'; id: string; em: nu
 export type EstadoSyncItem = { chave: string; versao: number; arquivoId?: string };
 export type EstadoItemFila = 'na-fila' | 'transcrevendo' | 'erro' | 'pronta' | 'ja-transcrita';
 /** Item da fila de transcrição (só deste aparelho). */
-export type ItemFila = { reuniaoId: string; opcao: OpcaoTranscricao; entrouEm: number; estado: EstadoItemFila; erro?: string };
+export type ItemFila = { reuniaoId: string; opcao: OpcaoTranscricao; entrouEm: number; estado: EstadoItemFila; erro?: string;
+  /** O usuário confirmou baixar este modelo do computador para este item. */
+  downloadAutorizado?: ModeloLocal;
+  /** Quantas vezes a execução foi retomada sem salvar nenhum trecho (app fechado ou travado). */
+  retomadas?: number };

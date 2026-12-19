@@ -2,17 +2,19 @@
 // aparelho (store `fila`). Continua enquanto o usuário navega ou grava outra reunião, e retoma do
 // último trecho salvo quando o app é reaberto.
 import { ErroHttp, ehCancelamento, tipoDeErro, type Provedor } from '../ai/http';
+import { modeloBaixado as modeloBaixadoPadrao } from '../ai/local/local';
+import { MODELOS } from '../ai/local/modelos';
 import { motorDe as motorPadrao, type Motor } from '../ai/motores';
-import type { ItemFila, OpcaoTranscricao, Reuniao } from '../domain/types';
+import type { ItemFila, ModeloLocal, OpcaoTranscricao, Reuniao } from '../domain/types';
 import {
-  listarFila, obterConfig, obterItemFila, obterReuniao, removerItemFila, salvarItemFila, salvarReuniao,
+  listarFila, obterConfig, obterItemFila, obterReuniao, removerItemFila, salvarItemFila, salvarParcial, salvarReuniao,
 } from '../storage/db';
 import { textoErroIA } from '../ui/componentes/ErroIA';
 
 export type VistaItem = ItemFila & { titulo: string; etapa?: string; pct?: number };
-type Deps = { motorDe: (o: OpcaoTranscricao) => Motor; agora: () => number };
+type Deps = { motorDe: (o: OpcaoTranscricao) => Motor; agora: () => number; modeloBaixado: (m: ModeloLocal) => Promise<boolean> };
 
-const PADRAO: Deps = { motorDe: motorPadrao, agora: () => Date.now() };
+const PADRAO: Deps = { motorDe: motorPadrao, agora: () => Date.now(), modeloBaixado: modeloBaixadoPadrao };
 let deps: Deps = PADRAO;
 let ativa = false;
 let execucao: Promise<void> | undefined;
@@ -47,33 +49,37 @@ export function aoMudarFila(fn: (itens: VistaItem[]) => void): () => void {
 
 // ---- operações ----
 const semErro = ({ erro: _e, ...i }: ItemFila): ItemFila => i;
+/** Recomeço pedido pelo usuário: sem erro e sem a contagem de retomadas. */
+const limpo = ({ erro: _e, retomadas: _r, ...i }: ItemFila): ItemFila => i;
+const autorizacao = (m?: ModeloLocal) => (m ? { downloadAutorizado: m } : {});
 
-export async function enfileirar(reuniaoId: string, opcao: OpcaoTranscricao): Promise<void> {
+/** `autorizado`: o usuário acabou de confirmar o download desse modelo do computador. */
+export async function enfileirar(reuniaoId: string, opcao: OpcaoTranscricao, autorizado?: ModeloLocal): Promise<void> {
   const r = await obterReuniao(reuniaoId);
   if (!r || r.transcricao) return;
   const existente = await obterItemFila(reuniaoId);
   if (existente?.estado === 'transcrevendo') return;
-  if (existente && (existente.estado === 'na-fila' || existente.estado === 'erro')) return trocarOpcao(reuniaoId, opcao);
-  await salvarItemFila({ reuniaoId, opcao, entrouEm: deps.agora(), estado: 'na-fila' });
+  if (existente && (existente.estado === 'na-fila' || existente.estado === 'erro')) return trocarOpcao(reuniaoId, opcao, autorizado);
+  await salvarItemFila({ reuniaoId, opcao, entrouEm: deps.agora(), estado: 'na-fila', ...autorizacao(autorizado) });
   await mudou();
 }
 
 /** Só para itens na fila ou com erro. Descarta o andamento parcial da opção anterior (nunca uma transcrição pronta). */
-export async function trocarOpcao(reuniaoId: string, opcao: OpcaoTranscricao): Promise<void> {
+export async function trocarOpcao(reuniaoId: string, opcao: OpcaoTranscricao, autorizado?: ModeloLocal): Promise<void> {
   const item = await obterItemFila(reuniaoId);
   if (!item || (item.estado !== 'na-fila' && item.estado !== 'erro')) return;
   if (item.opcao !== opcao) {
     const r = await obterReuniao(reuniaoId);
-    if (r?.transcricaoParcial) await salvarReuniao({ ...r, transcricaoParcial: undefined });
+    if (r?.transcricaoParcial) await salvarParcial(reuniaoId, undefined);
   }
-  await salvarItemFila({ ...semErro(item), opcao, estado: 'na-fila' });
+  await salvarItemFila({ ...limpo(item), opcao, estado: 'na-fila', ...autorizacao(autorizado) });
   await mudou();
 }
 
-export async function tentarDeNovo(reuniaoId: string): Promise<void> {
+export async function tentarDeNovo(reuniaoId: string, autorizado?: ModeloLocal): Promise<void> {
   const item = await obterItemFila(reuniaoId);
   if (item?.estado !== 'erro') return;
-  await salvarItemFila({ ...semErro(item), estado: 'na-fila' });
+  await salvarItemFila({ ...limpo(item), estado: 'na-fila', ...autorizacao(autorizado) });
   await mudou();
 }
 
@@ -122,8 +128,13 @@ function acordar() {
 
 async function laco() {
   // quem tem a trava é o único executor: um item "transcrevendo" aqui é de uma execução interrompida
+  // duas interrupções seguidas no mesmo trecho (o app fechou ou travou) viram erro, para não entrar em laço
   for (const i of await listarFila()) {
-    if (i.estado === 'transcrevendo') await salvarItemFila({ ...i, estado: 'na-fila' });
+    if (i.estado !== 'transcrevendo') continue;
+    const retomadas = (i.retomadas ?? 0) + 1;
+    await salvarItemFila(retomadas >= 2
+      ? { ...i, retomadas, estado: 'erro', erro: 'A transcrição foi interrompida duas vezes no mesmo trecho (o app fechou ou travou). Toque em Tentar de novo ou troque a opção.' }
+      : { ...i, retomadas, estado: 'na-fila' });
   }
   while (ativa) {
     const proximo = (await listarFila()).find((i) => i.estado === 'na-fila');
@@ -143,10 +154,16 @@ function mensagemDeErro(e: unknown, opcao: OpcaoTranscricao): string {
   return textoErroIA(e, provedor);
 }
 
+/** O item guardado ainda é o desta execução (não foi cancelado, nem cancelado e enfileirado de novo)? */
+async function itemDaExecucao(item: ItemFila): Promise<ItemFila | undefined> {
+  const atual = await obterItemFila(item.reuniaoId);
+  return atual && atual.entrouEm === item.entrouEm && atual.opcao === item.opcao ? atual : undefined;
+}
+
 async function marcar(item: ItemFila, estado: ItemFila['estado'], erro?: string) {
-  // cancelado no meio: o item já saiu da fila e não volta
-  if (!(await obterItemFila(item.reuniaoId))) return;
-  await salvarItemFila({ ...semErro(item), estado, ...(erro ? { erro } : {}) });
+  const atual = await itemDaExecucao(item);
+  if (!atual) return;
+  await salvarItemFila({ ...semErro(atual), estado, ...(erro ? { erro } : {}) });
 }
 
 async function processar(item: ItemFila) {
@@ -154,6 +171,15 @@ async function processar(item: ItemFila) {
   const r = await obterReuniao(id);
   if (!r) { await removerItemFila(id); return; }
   if (r.transcricao) { await marcar(item, 'ja-transcrita'); return; }
+  const cfg = await obterConfig();
+  if (item.opcao === 'local') {
+    // nunca baixar o modelo sem o usuário saber (ex.: o navegador apagou o cache, ou o modelo mudou na configuração)
+    const m = cfg.modeloLocal ?? 'turbo-leve';
+    if (item.downloadAutorizado !== m && !(await deps.modeloBaixado(m))) {
+      await marcar(item, 'erro', `O modelo ${MODELOS[m].nome} (${MODELOS[m].tamanho}) não está neste computador. Toque em Tentar de novo para baixar.`);
+      return;
+    }
+  }
   await salvarItemFila({ ...semErro(item), estado: 'transcrevendo' });
   const ctl = new AbortController();
   andamento = { reuniaoId: id, etapa: 'Preparando…', pct: 0, ctl };
@@ -165,21 +191,20 @@ async function processar(item: ItemFila) {
     andamento.pct = pct;
     emitir();
   };
+  const interromper = (): never => { ctl.abort(); throw new DOMException('Transcrição interrompida.', 'AbortError'); };
   const aoSalvarParcial = async (p: Reuniao['transcricaoParcial']) => {
-    const relida = await obterReuniao(id);
-    if (!relida || relida.transcricao || !(await obterItemFila(id))) {
-      jaTranscrita = !!relida?.transcricao;
-      ctl.abort();
-      throw new DOMException('Transcrição interrompida.', 'AbortError');
-    }
-    await salvarReuniao({ ...relida, transcricaoParcial: p });
+    const atual = await itemDaExecucao(item);
+    if (!atual) interromper();
+    // só o andamento: sem carimbo nem sincronização (senão a versão daqui "ganharia" da transcrição do outro aparelho)
+    const res = await salvarParcial(id, p);
+    if (res !== 'ok') { jaTranscrita = res === 'transcrita'; interromper(); }
+    if (atual!.retomadas) await salvarItemFila({ ...atual!, retomadas: undefined });
   };
   try {
-    const cfg = await obterConfig();
     const t = await deps.motorDe(item.opcao)(r, cfg, progresso, aoSalvarParcial, ctl.signal);
     const relida = await obterReuniao(id);
     if (!relida) { await removerItemFila(id); return; }
-    if (!(await obterItemFila(id))) return;
+    if (!(await itemDaExecucao(item))) return;
     if (relida.transcricao) { await marcar(item, 'ja-transcrita'); return; }
     if (relida.estado !== 'gravada') {
       await marcar(item, 'erro', 'A reunião mudou enquanto a transcrição rodava. Tente de novo.');

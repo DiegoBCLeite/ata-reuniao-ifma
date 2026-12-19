@@ -175,8 +175,9 @@ async function unificarFalantes(r: Reuniao, cfg: Config, segmentos: Segmento[], 
 }
 
 function parcialValido(p: Reuniao['transcricaoParcial']): BlocoTranscrito[] {
-  const dados = p?.dados as Parcial | undefined;
-  if (!dados || !Array.isArray(dados.blocos)) return [];
+  const dados = p?.dados as (Parcial & { motor?: string }) | undefined;
+  // andamento de outro motor (ex.: o Whisper no computador, sem falantes) não serve aqui
+  if (!dados || !Array.isArray(dados.blocos) || (dados.motor !== undefined && dados.motor !== 'gemini')) return [];
   return dados.blocos.filter((b) => typeof b?.segmento === 'number' && Array.isArray(b.segmentos));
 }
 
@@ -220,7 +221,7 @@ export async function transcreverReuniao(
     }, key, { sinal, esperar: opts.esperar, timeoutMs: TIMEOUT_TRANSCRICAO_MS });
     prontos.set(segmento, { segmento, segmentos: lerTrechos(resp, segmento, inicioSeg, fimSeg) });
     const blocos = [...prontos.values()].sort((a, b) => a.segmento - b.segmento);
-    await aoSalvarParcial({ blocosConcluidos: blocos.length, dados: { blocos } satisfies Parcial });
+    await aoSalvarParcial({ blocosConcluidos: blocos.length, dados: { motor: 'gemini', blocos } });
   }
 
   const segmentos = trechos

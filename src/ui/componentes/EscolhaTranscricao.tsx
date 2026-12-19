@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'preact/hooks';
 import { modeloBaixado, suporteLocal } from '../../ai/local/local';
 import { MODELOS } from '../../ai/local/modelos';
-import type { Config, OpcaoTranscricao } from '../../domain/types';
+import type { Config, ModeloLocal, OpcaoTranscricao } from '../../domain/types';
 
 const ROTULO: Record<OpcaoTranscricao, string> = {
   gemini: 'Gemini — identifica quem fala',
@@ -45,11 +45,23 @@ export function EscolhaTranscricao({ cfg, valor, aoMudar, rotulo = 'Como transcr
   );
 }
 
-/** Para "Neste computador" sem o modelo no cache, pede confirmação mostrando o tamanho do download. */
-export async function confirmarDownload(opcao: OpcaoTranscricao, cfg: Config): Promise<boolean> {
-  if (opcao !== 'local') return true;
+/**
+ * Para "Neste computador" sem o modelo no cache, pede confirmação mostrando o tamanho do download.
+ * `autorizado`: o modelo cujo download o usuário acabou de aceitar (a fila só baixa com essa autorização).
+ */
+export async function confirmarDownload(opcao: OpcaoTranscricao, cfg: Config): Promise<{ ok: boolean; autorizado?: ModeloLocal }> {
+  if (opcao !== 'local') return { ok: true };
   const m = cfg.modeloLocal ?? 'turbo-leve';
-  if (await modeloBaixado(m)) return true;
+  if (await modeloBaixado(m)) return { ok: true };
   const { nome, tamanho } = MODELOS[m];
-  return window.confirm(`A transcrição neste computador vai baixar o modelo ${nome} (${tamanho}) uma única vez. Continuar?`);
+  const ok = window.confirm(`A transcrição neste computador vai baixar o modelo ${nome} (${tamanho}) uma única vez. Continuar?`);
+  return ok ? { ok, autorizado: m } : { ok };
+}
+
+/** Pede a confirmação do download (se preciso) e chama a ação da fila com a autorização, se houver. */
+export async function comConfirmacao(opcao: OpcaoTranscricao, cfg: Config, acao: (autorizado?: ModeloLocal) => Promise<void>): Promise<boolean> {
+  const c = await confirmarDownload(opcao, cfg);
+  if (!c.ok) return false;
+  await (c.autorizado ? acao(c.autorizado) : acao());
+  return true;
 }

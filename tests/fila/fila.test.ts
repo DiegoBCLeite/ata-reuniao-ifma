@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  fecharDb, listarFila, obterItemFila, obterReuniao, salvarItemFila, salvarReuniao,
+  aoMudarDados, fecharDb, listarFila, obterConfig, obterItemFila, obterReuniao, salvarConfig, salvarItemFila, salvarReuniao,
 } from '../../src/storage/db';
 import {
   aguardarFila, aoMudarFila, cancelar, dispensar, enfileirar, iniciarFila, pararFila, tentarDeNovo, trocarOpcao,
@@ -23,11 +23,12 @@ function motorFalso() {
     progresso: (e: string, p: number) => void; resolver: (t: Transcricao) => void; rejeitar: (e: unknown) => void }[] = [];
   const motor: Motor = (r, _cfg, progresso, salvar, sinal) => new Promise((resolver, rejeitar) => {
     chamadas.push({ r, sinal, salvar, progresso, resolver, rejeitar });
-    sinal.addEventListener('abort', () => rejeitar(new DOMException('x', 'AbortError')));
+    sinal.addEventListener('abort', () => { if (!estado.ignorarAbort) rejeitar(new DOMException('x', 'AbortError')); });
   });
   const opcoes: OpcaoTranscricao[] = [];
   const motorDe = (o: OpcaoTranscricao) => { opcoes.push(o); return motor; };
-  return { chamadas, motorDe, opcoes };
+  const estado = { chamadas, motorDe, opcoes, ignorarAbort: false };
+  return estado;
 }
 const ate = async (cond: () => boolean | Promise<boolean>) => {
   for (let i = 0; i < 200; i++) { if (await cond()) return; await new Promise((r) => setTimeout(r, 2)); }
@@ -50,7 +51,7 @@ describe('fila de transcrição', () => {
   it('transcreve um por vez, na ordem de entrada', async () => {
     await salvarReuniao(gravada('a'));
     await salvarReuniao(gravada('b'));
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'local');
     await enfileirar('b', 'groq');
     await ate(() => m.chamadas.length === 1);
@@ -72,7 +73,7 @@ describe('fila de transcrição', () => {
     const parcial = { blocosConcluidos: 1, dados: { motor: 'local', blocos: [] } };
     await salvarReuniao(gravada('a', { transcricaoParcial: parcial }));
     await salvarItemFila({ reuniaoId: 'a', opcao: 'local', entrouEm: 1, estado: 'transcrevendo' });
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await ate(() => m.chamadas.length === 1);
     expect(m.chamadas[0].r.transcricaoParcial).toEqual(parcial);
     expect((await obterItemFila('a'))?.estado).toBe('transcrevendo');
@@ -80,7 +81,7 @@ describe('fila de transcrição', () => {
 
   it('edição da ficha durante a transcrição permanece', async () => {
     await salvarReuniao(gravada('a'));
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'local');
     await ate(() => m.chamadas.length === 1);
     const r = (await obterReuniao('a'))!;
@@ -97,7 +98,7 @@ describe('fila de transcrição', () => {
 
   it('transcrição que chegou do outro aparelho: para e não sobrescreve', async () => {
     await salvarReuniao(gravada('a'));
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'local');
     await ate(() => m.chamadas.length === 1);
     const r = (await obterReuniao('a'))!;
@@ -110,7 +111,7 @@ describe('fila de transcrição', () => {
 
   it('transcrição que chegou no fim (sem parcial no meio) também não é sobrescrita', async () => {
     await salvarReuniao(gravada('a'));
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'local');
     await ate(() => m.chamadas.length === 1);
     const r = (await obterReuniao('a'))!;
@@ -122,7 +123,7 @@ describe('fila de transcrição', () => {
 
   it('reunião que mudou de estado no meio vira erro', async () => {
     await salvarReuniao(gravada('a'));
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'local');
     await ate(() => m.chamadas.length === 1);
     await salvarReuniao({ ...(await obterReuniao('a'))!, estado: 'gravando' });
@@ -135,7 +136,7 @@ describe('fila de transcrição', () => {
   it('erro vira estado erro e a fila segue', async () => {
     await salvarReuniao(gravada('a'));
     await salvarReuniao(gravada('b'));
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'local');
     await enfileirar('b', 'local');
     await ate(() => m.chamadas.length === 1);
@@ -151,7 +152,7 @@ describe('fila de transcrição', () => {
   it('erro de cota do Gemini vira texto legível', async () => {
     const { ErroCota } = await import('../../src/ai/http');
     await salvarReuniao(gravada('a'));
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'gemini');
     await ate(() => m.chamadas.length === 1);
     m.chamadas[0].rejeitar(new ErroCota('Gemini'));
@@ -161,7 +162,7 @@ describe('fila de transcrição', () => {
 
   it('cancelar aborta o motor em andamento e remove o item', async () => {
     await salvarReuniao(gravada('a'));
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'local');
     await ate(() => m.chamadas.length === 1);
     await cancelar('a');
@@ -207,7 +208,7 @@ describe('fila de transcrição', () => {
     });
     try {
       await salvarReuniao(gravada('a'));
-      iniciarFila({ motorDe: m.motorDe });
+      iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
       await enfileirar('a', 'local');
       await ate(() => m.chamadas.length === 1);
       expect(nomes).toContain('ata-fila');
@@ -217,11 +218,93 @@ describe('fila de transcrição', () => {
     }
   });
 
+it('modelo do computador fora do cache sem autorização: erro pedindo Tentar de novo, sem baixar', async () => {
+    await salvarReuniao(gravada('a'));
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => false });
+    await enfileirar('a', 'local');
+    await ate(async () => (await obterItemFila('a'))?.estado === 'erro');
+    expect(m.chamadas).toHaveLength(0);
+    expect((await obterItemFila('a'))?.erro).toBe('O modelo Turbo leve (cerca de 560 MB) não está neste computador. Toque em Tentar de novo para baixar.');
+  });
+
+  it('com o download autorizado para aquele modelo, transcreve', async () => {
+    await salvarReuniao(gravada('a'));
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => false });
+    await enfileirar('a', 'local', 'turbo-leve');
+    await ate(() => m.chamadas.length === 1);
+  });
+
+  it('autorização de outro modelo não vale (modelo trocado na configuração)', async () => {
+    await salvarReuniao(gravada('a'));
+    await salvarConfig({ ...(await obterConfig()), modeloLocal: 'turbo' });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => false });
+    await enfileirar('a', 'local', 'turbo-leve');
+    await ate(async () => (await obterItemFila('a'))?.estado === 'erro');
+    expect(m.chamadas).toHaveLength(0);
+    expect((await obterItemFila('a'))?.erro).toContain('Turbo (cerca de 1,6 GB)');
+  });
+
+  it('tentarDeNovo com autorização libera o download', async () => {
+    await salvarReuniao(gravada('a'));
+    await salvarItemFila({ reuniaoId: 'a', opcao: 'local', entrouEm: 1, estado: 'erro', erro: 'x' });
+    await tentarDeNovo('a', 'turbo-leve');
+    expect(await obterItemFila('a')).toEqual({ reuniaoId: 'a', opcao: 'local', entrouEm: 1, estado: 'na-fila', downloadAutorizado: 'turbo-leve' });
+  });
+
+  it('salvar o andamento não dispara a sincronização', async () => {
+    await salvarReuniao(gravada('a'));
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
+    await enfileirar('a', 'local');
+    await ate(() => m.chamadas.length === 1);
+    const ouvinte = vi.fn();
+    const parar = aoMudarDados(ouvinte);
+    await m.chamadas[0].salvar({ blocosConcluidos: 1, dados: {} });
+    parar();
+    expect(ouvinte).not.toHaveBeenCalled();
+    expect((await obterReuniao('a'))!.transcricaoParcial).toEqual({ blocosConcluidos: 1, dados: {} });
+  });
+
+  it('cancelar e enfileirar de novo com outra opção: a execução antiga não mexe no item novo', async () => {
+    let t = 0;
+    await salvarReuniao(gravada('a'));
+    iniciarFila({ motorDe: m.motorDe, agora: () => ++t, modeloBaixado: async () => true });
+    m.ignorarAbort = true;
+    await enfileirar('a', 'gemini');
+    await ate(() => m.chamadas.length === 1);
+    await cancelar('a');
+    await enfileirar('a', 'local');
+    m.chamadas[0].rejeitar(new DOMException('x', 'AbortError'));
+    await ate(() => m.chamadas.length === 2);
+    expect(m.opcoes).toEqual(['gemini', 'local']);
+    expect((await obterItemFila('a'))?.opcao).toBe('local');
+    m.ignorarAbort = false;
+  });
+
+  it('execução interrompida duas vezes sem avançar vira erro (não entra em laço ao abrir o app)', async () => {
+    await salvarReuniao(gravada('a'));
+    await salvarItemFila({ reuniaoId: 'a', opcao: 'local', entrouEm: 1, estado: 'transcrevendo', retomadas: 1 });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
+    await ate(async () => (await obterItemFila('a'))?.estado === 'erro');
+    expect(m.chamadas).toHaveLength(0);
+    expect((await obterItemFila('a'))?.erro).toContain('interrompida duas vezes');
+  });
+
+  it('a primeira retomada conta, e salvar um trecho zera a contagem', async () => {
+    await salvarReuniao(gravada('a'));
+    await salvarItemFila({ reuniaoId: 'a', opcao: 'local', entrouEm: 1, estado: 'transcrevendo' });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
+    await ate(() => m.chamadas.length === 1);
+    expect((await obterItemFila('a'))?.retomadas).toBe(1);
+    await m.chamadas[0].salvar({ blocosConcluidos: 1, dados: {} });
+    expect((await obterItemFila('a'))?.retomadas).toBeUndefined();
+  });
+
+
   it('aoMudarFila mostra título, etapa e pct do item em andamento', async () => {
     await salvarReuniao(gravada('a'));
     let ultima: VistaItem[] = [];
     const parar = aoMudarFila((v) => { ultima = v; });
-    iniciarFila({ motorDe: m.motorDe });
+    iniciarFila({ motorDe: m.motorDe, modeloBaixado: async () => true });
     await enfileirar('a', 'local');
     await ate(() => m.chamadas.length === 1);
     m.chamadas[0].progresso('Transcrevendo neste computador (trecho 1 de 2)…', 40);

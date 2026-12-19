@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { openDB } from 'idb';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  aoMudarDados, fecharDb, listarFila, obterItemFila, obterReuniao, removerItemFila, salvarItemFila,
+  aoMudarDados, fecharDb, listarFila, obterItemFila, obterReuniao, removerItemFila, salvarItemFila, salvarParcial, salvarReuniao,
 } from '../../src/storage/db';
 import { reuniaoExemplo } from '../fixtures/reuniaoExemplo';
 import type { ItemFila } from '../../src/domain/types';
@@ -53,5 +53,27 @@ describe('fila de transcrição no armazenamento', () => {
     await removerItemFila('a');
     parar();
     expect(ouvinte).not.toHaveBeenCalled();
+  });
+
+  it('salvarParcial grava só o andamento: não carimba atualizadaEm nem dispara a sincronização', async () => {
+    await salvarReuniao({ ...reuniaoExemplo, id: 'r', transcricao: undefined, transcricaoParcial: undefined });
+    const antes = (await obterReuniao('r'))!.atualizadaEm;
+    const ouvinte = vi.fn();
+    const parar = aoMudarDados(ouvinte);
+    await new Promise((res) => setTimeout(res, 5));
+    expect(await salvarParcial('r', { blocosConcluidos: 1, dados: {} })).toBe('ok');
+    parar();
+    const depois = (await obterReuniao('r'))!;
+    expect(depois.transcricaoParcial).toEqual({ blocosConcluidos: 1, dados: {} });
+    expect(depois.atualizadaEm).toBe(antes);
+    expect(ouvinte).not.toHaveBeenCalled();
+  });
+
+  it('salvarParcial recusa reunião já transcrita ou inexistente', async () => {
+    const t = { segmentos: [], falantes: [], origem: 'gemini' as const };
+    await salvarReuniao({ ...reuniaoExemplo, id: 'r', transcricao: t, transcricaoParcial: undefined });
+    expect(await salvarParcial('r', { blocosConcluidos: 1, dados: {} })).toBe('transcrita');
+    expect((await obterReuniao('r'))!.transcricaoParcial).toBeUndefined();
+    expect(await salvarParcial('nada', { blocosConcluidos: 1, dados: {} })).toBe('inexistente');
   });
 });

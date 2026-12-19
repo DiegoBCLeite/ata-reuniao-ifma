@@ -4,7 +4,7 @@ import type { Config, OpcaoTranscricao } from '../../domain/types';
 import { aoMudarFila, cancelar, dispensar, tentarDeNovo, trocarOpcao, type VistaItem } from '../../fila/fila';
 import { obterConfig } from '../../storage/db';
 import { navegar } from '../router';
-import { EscolhaTranscricao, confirmarDownload, faltaChave } from './EscolhaTranscricao';
+import { EscolhaTranscricao, comConfirmacao, faltaChave } from './EscolhaTranscricao';
 
 function estado(i: VistaItem): string {
   switch (i.estado) {
@@ -23,9 +23,8 @@ function Troca({ item, aoFechar }: { item: VistaItem; aoFechar(): void }) {
   useEffect(() => { void obterConfig().then(setCfg); }, []);
   if (!cfg) return null;
   const usar = async () => {
-    if (!(await confirmarDownload(opcao, cfg))) return;
-    await trocarOpcao(item.reuniaoId, opcao);
-    aoFechar();
+    const id = item.reuniaoId;
+    if (await comConfirmacao(opcao, cfg, (a) => (a ? trocarOpcao(id, opcao, a) : trocarOpcao(id, opcao)))) aoFechar();
   };
   return (
     <div class="cartao">
@@ -43,6 +42,10 @@ export function FilaTranscricoes() {
   useEffect(() => aoMudarFila(setItens), []);
   if (itens.length === 0) return null;
   const conferir = async (id: string) => { await dispensar(id); navegar(`/reuniao/${id}/processar`); };
+  const tentar = async (i: VistaItem) => {
+    const cfg = await obterConfig();
+    await comConfirmacao(i.opcao, cfg, (a) => (a ? tentarDeNovo(i.reuniaoId, a) : tentarDeNovo(i.reuniaoId)));
+  };
   return (
     <section class="cartao" aria-label="Transcrições">
       <h2>Transcrições</h2>
@@ -57,7 +60,7 @@ export function FilaTranscricoes() {
           {i.estado === 'pronta' && <button type="button" class="primario" onClick={() => void conferir(i.reuniaoId)}>Conferir</button>}
           {i.estado === 'erro' && (
             <>
-              <button type="button" class="primario" onClick={() => void tentarDeNovo(i.reuniaoId)}>Tentar de novo</button>
+              <button type="button" class="primario" onClick={() => void tentar(i)}>Tentar de novo</button>
               <button type="button" class="secundario" onClick={() => setTrocando(i.reuniaoId)}>Trocar opção</button>
             </>
           )}

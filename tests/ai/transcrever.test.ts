@@ -182,6 +182,18 @@ describe('transcreverReuniao', () => {
     expect(t.falantes).toHaveLength(5);
   });
 
+  it('andamento salvo por outro motor (computador) é ignorado: transcreve tudo de novo', async () => {
+    db.obterSegmentosAudio.mockResolvedValue(blocos(2));
+    const ok = (i: number) => () => json(interacao([['spk:0', 1, 2, `Bloco${i}.`]]));
+    fetchMock = servidor([ok(0), ok(1)], () => json(unificacao([])));
+    vi.stubGlobal('fetch', fetchMock);
+    const doComputador = { blocosConcluidos: 1, dados: { motor: 'local', blocos: [{ segmento: 0, segmentos: [{ id: 'l0-0', inicio: 0, fim: 1, falanteId: '?', texto: 'Whisper' }] }] } };
+    const salvar = vi.fn(async () => {});
+    const t = await transcreverReuniao({ ...r, transcricaoParcial: doComputador }, cfg, vi.fn(), salvar, undefined, { esperar: sem });
+    expect(t.segmentos.map((s) => s.texto)).toEqual(['Bloco0.', 'Bloco1.']);
+    expect((salvar.mock.calls[0] as any[])[0].dados.motor).toBe('gemini');
+  });
+
   it('sem chave do Gemini: erro claro, sem chamar a API', async () => {
     fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { NOME_OPCAO } from '../ai/motores';
 import { semFalantes } from '../ai/prompts';
-import type { Config, OpcaoTranscricao, Reuniao } from '../domain/types';
+import type { Config, ModeloLocal, OpcaoTranscricao, Reuniao } from '../domain/types';
 import { aoMudarFila, cancelar, dispensar, enfileirar, tentarDeNovo, trocarOpcao, type VistaItem } from '../fila/fila';
 import { obterConfig, obterReuniao } from '../storage/db';
 import { ConferenciaFalantes } from './ConferenciaFalantes';
 import { PresencasSemFalantes } from './PresencasSemFalantes';
-import { EscolhaTranscricao, confirmarDownload, faltaChave } from './componentes/EscolhaTranscricao';
+import { EscolhaTranscricao, comConfirmacao, faltaChave } from './componentes/EscolhaTranscricao';
 import { navegar } from './router';
 
 type Fase =
@@ -68,12 +68,11 @@ export function Processamento({ id }: { id: string }) {
 
   const { cfg } = fase;
   const irPlanoB = () => navegar(`/reuniao/${id}/planob`);
-  const transcrever = async (o: OpcaoTranscricao, acao: (id: string, o: OpcaoTranscricao) => Promise<void>) => {
-    if (!(await confirmarDownload(o, cfg))) return;
-    await acao(id, o);
-    setTrocando(false);
+  type Acao = (id: string, o: OpcaoTranscricao, autorizado?: ModeloLocal) => Promise<void>;
+  const transcrever = async (o: OpcaoTranscricao, acao: Acao) => {
+    if (await comConfirmacao(o, cfg, (a) => (a ? acao(id, o, a) : acao(id, o)))) setTrocando(false);
   };
-  const escolha = (botao: string, acao: (id: string, o: OpcaoTranscricao) => Promise<void>) => (
+  const escolha = (botao: string, acao: Acao) => (
     <>
       <EscolhaTranscricao cfg={cfg} valor={opcao} aoMudar={setOpcao} />
       <button type="button" class="primario" disabled={!!faltaChave(opcao, cfg)} onClick={() => transcrever(opcao, acao)}>{botao}</button>
@@ -97,7 +96,7 @@ export function Processamento({ id }: { id: string }) {
         <p class="erros" role="alert">{item.erro || 'A transcrição falhou.'}</p>
         <p class="dica">Opção usada: {NOME_OPCAO[item.opcao]}</p>
         <div>
-          <button type="button" class="primario" onClick={() => void tentarDeNovo(id)}>Tentar de novo</button>
+          <button type="button" class="primario" onClick={() => void comConfirmacao(item.opcao, cfg, (a) => (a ? tentarDeNovo(id, a) : tentarDeNovo(id)))}>Tentar de novo</button>
           <button type="button" class="secundario" onClick={() => { setOpcao(item.opcao); setTrocando(true); }}>Trocar opção</button>
           <button type="button" class="secundario" onClick={irPlanoB}>Usar plano B</button>
         </div>

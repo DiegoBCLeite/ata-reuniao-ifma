@@ -119,6 +119,25 @@ describe('transcreverLocal', () => {
     expect(workers).toHaveLength(2);
   });
 
+  it('Worker que para de responder: erro legível depois do limite e Worker descartado', async () => {
+    const d = { ...deps({ nunca: true }), limiteMs: () => 20 };
+    await expect(transcreverLocal(r(), cfg, () => {}, semSalvar, undefined, d))
+      .rejects.toThrow('Falha na transcrição neste computador: a placa de vídeo parou de responder');
+    expect(workers[0].terminate).toHaveBeenCalled();
+  });
+
+  it('mensagens de download adiam o limite (download lento não é travamento)', async () => {
+    db.obterSegmentosAudio.mockResolvedValue(doisTrechos().slice(0, 1));
+    const d = { ...deps({ nunca: true, antes: (w) => {
+      let n = 0;
+      const t = setInterval(() => {
+        if (++n < 10) w.onmessage?.({ data: { tipo: 'download', mb: n, totalMb: 560 } });
+        else { clearInterval(t); w.onmessage?.({ data: { tipo: 'resultado', id: w.recebidos[0].id, chunks: [] } }); }
+      }, 15);
+    } }), limiteMs: () => 60 };
+    await expect(transcreverLocal(r(), cfg, () => {}, semSalvar, undefined, d)).resolves.toMatchObject({ origem: 'local' });
+  });
+
   it('reaproveita o mesmo Worker entre reuniões', async () => {
     const d = deps();
     await transcreverLocal(r(), cfg, () => {}, semSalvar, undefined, d);

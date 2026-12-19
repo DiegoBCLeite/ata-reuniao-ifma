@@ -80,6 +80,29 @@ describe('Processamento com a fila', () => {
     confirmar.mockRestore();
   });
 
+  it('local sem modelo baixado: confirmar enfileira levando a autorização do download', async () => {
+    db.obterConfig.mockResolvedValue({ padroes: {}, transcricaoPadrao: 'local' });
+    local.modeloBaixado.mockResolvedValue(false);
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<Processamento id="r1" />);
+    await waitFor(() => expect((screen.getByLabelText(/Neste computador/) as HTMLInputElement).checked).toBe(true));
+    fireEvent.click(screen.getByText('Transcrever'));
+    await waitFor(() => expect(fila.enfileirar).toHaveBeenCalledWith('r1', 'local', 'turbo-leve'));
+    confirmar.mockRestore();
+  });
+
+  it('Tentar de novo num item do computador sem o modelo pede confirmação e leva a autorização', async () => {
+    local.modeloBaixado.mockResolvedValue(false);
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    render(<Processamento id="r1" />);
+    await screen.findByText('Transcrever');
+    act(() => ouvinteAtual()([item({ estado: 'erro', opcao: 'local', erro: 'O modelo Turbo leve (cerca de 560 MB) não está neste computador.' })]));
+    fireEvent.click(await screen.findByText('Tentar de novo'));
+    await waitFor(() => expect(fila.tentarDeNovo).toHaveBeenCalledWith('r1', 'turbo-leve'));
+    expect(confirmar).toHaveBeenCalled();
+    confirmar.mockRestore();
+  });
+
   it('item transcrevendo mostra o progresso e Cancelar chama cancelar', async () => {
     render(<Processamento id="r1" />);
     await screen.findByText('Transcrever');
@@ -104,7 +127,7 @@ describe('Processamento com a fila', () => {
     act(() => ouvinteAtual()([item({ estado: 'erro', erro: 'Falha na transcrição neste computador: out of memory' })]));
     expect(await screen.findByText('Falha na transcrição neste computador: out of memory')).toBeTruthy();
     fireEvent.click(screen.getByText('Tentar de novo'));
-    expect(fila.tentarDeNovo).toHaveBeenCalledWith('r1');
+    await waitFor(() => expect(fila.tentarDeNovo).toHaveBeenCalledWith('r1'));
     fireEvent.click(screen.getByText('Trocar opção'));
     fireEvent.click(await screen.findByLabelText(/Groq/));
     fireEvent.click(screen.getByText('Usar esta opção'));

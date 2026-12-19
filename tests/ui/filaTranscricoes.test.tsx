@@ -9,7 +9,8 @@ const fila = vi.hoisted(() => ({
 vi.mock('../../src/fila/fila', () => fila);
 const db = vi.hoisted(() => ({ obterConfig: vi.fn() }));
 vi.mock('../../src/storage/db', () => db);
-vi.mock('../../src/ai/local/local', () => ({ suporteLocal: vi.fn(async () => ({ ok: true })), modeloBaixado: vi.fn(async () => true) }));
+const local = vi.hoisted(() => ({ suporteLocal: vi.fn(async () => ({ ok: true })), modeloBaixado: vi.fn(async () => true) }));
+vi.mock('../../src/ai/local/local', () => local);
 
 import { FilaTranscricoes } from '../../src/ui/componentes/FilaTranscricoes';
 
@@ -20,6 +21,7 @@ beforeEach(() => {
   fila.aoMudarFila.mockImplementation((fn: (v: VistaItem[]) => void) => { fn(fila.itens); return () => {}; });
   for (const f of [fila.cancelar, fila.tentarDeNovo, fila.trocarOpcao, fila.dispensar]) f.mockResolvedValue(undefined);
   db.obterConfig.mockResolvedValue({ geminiKey: 'k', groqKey: 'g', padroes: {} });
+  local.modeloBaixado.mockResolvedValue(true);
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
@@ -63,11 +65,23 @@ describe('FilaTranscricoes', () => {
     expect(fila.dispensar).toHaveBeenCalledWith('c');
   });
 
+  it('Tentar de novo de item do computador sem o modelo: recusar não devolve à fila', async () => {
+    fila.itens = [it_({ reuniaoId: 'd', estado: 'erro', opcao: 'local', erro: 'x' })];
+    const { modeloBaixado } = await import('../../src/ai/local/local');
+    vi.mocked(modeloBaixado).mockResolvedValue(false);
+    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+    render(<FilaTranscricoes />);
+    fireEvent.click(screen.getByText('Tentar de novo'));
+    await waitFor(() => expect(confirmar).toHaveBeenCalled());
+    expect(fila.tentarDeNovo).not.toHaveBeenCalled();
+    confirmar.mockRestore();
+  });
+
   it('erro: Tentar de novo e Trocar opção', async () => {
     fila.itens = [it_({ reuniaoId: 'd', estado: 'erro', erro: 'x' })];
     render(<FilaTranscricoes />);
     fireEvent.click(screen.getByText('Tentar de novo'));
-    expect(fila.tentarDeNovo).toHaveBeenCalledWith('d');
+    await waitFor(() => expect(fila.tentarDeNovo).toHaveBeenCalledWith('d'));
     fireEvent.click(screen.getByText('Trocar opção'));
     fireEvent.click(await screen.findByLabelText(/Groq/));
     fireEvent.click(screen.getByText('Usar esta opção'));

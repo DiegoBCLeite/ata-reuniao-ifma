@@ -8,7 +8,11 @@ export type WorkerLike = {
   onmessage: ((e: { data: any }) => void) | null;
   onerror: ((e: unknown) => void) | null;
 };
-export type DepsLocal = { criarWorker: () => WorkerLike; decodificar: (b: Blob) => Promise<Float32Array> };
+export type DepsLocal = {
+  criarWorker: () => WorkerLike; decodificar: (b: Blob) => Promise<Float32Array>;
+  /** Quanto esperar o Worker sem nenhuma mensagem antes de considerar que travou. */
+  limiteMs: (duracaoSeg: number) => number;
+};
 
 type Chunk = { timestamp: [number, number | null]; text: string };
 type BlocoLocal = { segmento: number; segmentos: Segmento[] };
@@ -25,7 +29,8 @@ async function decodificarPadrao(b: Blob): Promise<Float32Array> {
   const ctx = new OfflineAudioContext(1, 1, TAXA);
   const audio = await ctx.decodeAudioData(bytes);
   // decodeAudioData já reamostra para a taxa do contexto
-  if (audio.numberOfChannels === 1) return audio.getChannelData(0);
+  // cópia: o buffer é transferido para o Worker, e o do AudioBuffer pode não ser transferível
+  if (audio.numberOfChannels === 1) return new Float32Array(audio.getChannelData(0));
   const saida = new Float32Array(audio.length);
   for (let c = 0; c < audio.numberOfChannels; c++) {
     const canal = audio.getChannelData(c);
@@ -53,15 +58,28 @@ function descartar(w: WorkerLike) {
 const erroLocal = (msg: string) => new Error(`Falha na transcrição neste computador: ${msg}`);
 let proximoId = 1;
 
+// travamento: 3 vezes a duração do trecho mais 5 min para carregar o modelo (o download renova o prazo a cada mensagem)
+const limitePadrao = (duracaoSeg: number) => (3 * duracaoSeg + 300) * 1000;
+
 function pedir(w: WorkerLike, modelo: ModeloLocal, audio: Float32Array, progresso: (etapa: string, pct: number) => void,
-  sinal?: AbortSignal): Promise<Chunk[]> {
+  sinal: AbortSignal | undefined, limiteMs: number): Promise<Chunk[]> {
   const id = proximoId++;
   return new Promise((resolve, reject) => {
-    const limpar = () => { sinal?.removeEventListener('abort', aoAbortar); w.onmessage = null; w.onerror = null; };
+    let relogio: ReturnType<typeof setTimeout> | undefined;
+    const armar = () => {
+      clearTimeout(relogio);
+      relogio = setTimeout(() => {
+        limpar();
+        descartar(w);
+        reject(erroLocal('a placa de vídeo parou de responder. Tente de novo ou troque a opção.'));
+      }, limiteMs);
+    };
+    const limpar = () => { clearTimeout(relogio); sinal?.removeEventListener('abort', aoAbortar); w.onmessage = null; w.onerror = null; };
     function aoAbortar() { limpar(); descartar(w); reject(new DOMException('Transcrição cancelada.', 'AbortError')); }
     if (sinal?.aborted) { aoAbortar(); return; }
     sinal?.addEventListener('abort', aoAbortar, { once: true });
     w.onmessage = ({ data }) => {
+      armar();
       if (data?.tipo === 'download') {
         progresso(`Baixando o modelo (só na primeira vez): ${Math.round(data.mb)} de ${Math.round(data.totalMb)} MB…`, 0);
       } else if (data?.tipo === 'resultado' && data.id === id) {
@@ -79,6 +97,7 @@ function pedir(w: WorkerLike, modelo: ModeloLocal, audio: Float32Array, progress
       const msg = (e as { message?: string })?.message;
       reject(erroLocal(msg || 'a thread do Whisper parou (memória da placa de vídeo insuficiente?).'));
     };
+    armar();
     w.postMessage({ tipo: 'transcrever', id, modelo, audio }, [audio.buffer]);
   });
 }
@@ -98,6 +117,7 @@ export async function transcreverLocal(
 ): Promise<Transcricao> {
   const criar = deps?.criarWorker ?? criarWorkerPadrao;
   const decodificar = deps?.decodificar ?? decodificarPadrao;
+  const limite = deps?.limiteMs ?? limitePadrao;
   const modelo: ModeloLocal = cfg.modeloLocal ?? 'turbo-leve';
   const trechos = await obterSegmentosAudio(r.id);
   if (trechos.length === 0) throw new Error('Não há áudio gravado nesta reunião.');
@@ -110,7 +130,7 @@ export async function transcreverLocal(
     if (sinal?.aborted) throw new DOMException('Transcrição cancelada.', 'AbortError');
     progresso(`Transcrevendo neste computador (trecho ${i + 1} de ${trechos.length})…`, (i / trechos.length) * 100);
     const audio = await decodificar(blob);
-    const chunks = await pedir(worker(criar), modelo, audio, progresso, sinal);
+    const chunks = await pedir(worker(criar), modelo, audio, progresso, sinal, limite(audio.length / TAXA));
     const segmentos: Segmento[] = [];
     chunks.forEach((c, k) => {
       const texto = String(c.text ?? '').trim();
