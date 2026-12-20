@@ -38,7 +38,7 @@ export function ListaResultado({ lista, aoMudar }: { lista: ResultadoEstudante[]
   return (
     <fieldset>
       <legend>Resultado final da deliberação</legend>
-      <p class="dica">Informe as disciplinas em que o estudante continua reprovado depois das votações. O total e o encaminhamento são calculados (até 3: segue para a série seguinte; mais de 3: retido); escreva outro encaminhamento só se precisar.</p>
+      <p class="dica">Preenchido pela IA a partir da transcrição. Corrija as disciplinas em que o estudante continua reprovado depois das votações, se preciso. O total e o encaminhamento são calculados (até 3: segue para a série seguinte; mais de 3: retido); escreva outro encaminhamento só se precisar.</p>
       {lista.map((r, i) => {
         const total = listaDisciplinas(r.disciplinas).length;
         return (

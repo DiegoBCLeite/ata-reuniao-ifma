@@ -46,13 +46,13 @@ O áudio é salvo em blocos a cada 30 segundos, então um problema no meio da re
 
 ### Conselho de Classe Deliberativo
 
-Em **Modelo de ata**, escolha **Conselho de Classe Deliberativo** (uma reunião e uma ata por turma). O app:
+Em **Modelo de ata**, escolha **Conselho de Classe Deliberativo** (uma reunião e uma ata por turma). Não é preciso informar recursos, estudantes nem disciplinas antes de gravar: a IA identifica tudo na transcrição. O app:
 
-- começa com a pauta-modelo, à qual você acrescenta um item por recurso;
-- pede a lista de **estudantes sem recurso ou sem prova final** e o **resultado final da deliberação** (disciplinas em que cada estudante continua reprovado; até 3 segue para a série seguinte, mais de 3 fica retido; o encaminhamento pode ser reescrito). Os dois quadros podem ser corrigidos depois em **Dados da reunião**;
-- acrescenta à redação as regras da Resolução CONEPE/IFMA nº 3/2022: um parágrafo por recurso, votação por disciplina com contagem, "Aprovado(a) em Conselho de Classe", empate favorável ao estudante, representantes de turma sem voto e sigilo sobre dados sensíveis.
+- começa com a pauta-modelo do rito;
+- monta, a partir da transcrição, os quadros **Estudantes sem recurso ou sem prova final** e **Resultado final da deliberação** (disciplinas em que cada estudante continua reprovado; até 3 segue para a série seguinte, mais de 3 fica retido). Se precisar, corrija os quadros em **Dados da reunião**: a correção prevalece nas próximas redações;
+- redige com as regras da Resolução CONEPE/IFMA nº 3/2022: um parágrafo por recurso, votação por disciplina com contagem, "Aprovado(a) em Conselho de Classe", empate favorável ao estudante, representantes de turma sem voto e sigilo sobre dados sensíveis.
 
-Para o app reconhecer quem fala, faça uma rodada de apresentação no início, chame cada pessoa pelo nome e anuncie em voz alta o resultado de cada votação.
+Para o app reconhecer quem fala e montar os quadros, faça uma rodada de apresentação no início, chame cada pessoa pelo nome, diga em voz alta o nome do estudante e as disciplinas de cada recurso e anuncie o resultado de cada votação.
 
 ### Opções de transcrição
 

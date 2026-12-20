@@ -2,6 +2,7 @@ import { gerarConteudo } from './gemini';
 import type { OpcoesRetry } from './http';
 import { instrucoesRedacao, formatarTranscricao, semFalantes } from './prompts';
 import type { Config, NaoRegistrada, Rascunho, Reuniao, Transcricao } from '../domain/types';
+import { ehConselho, normalizarConselho } from '../ata/conselho';
 
 const ERRO_FORMATO = 'A resposta do Gemini veio em formato inesperado.';
 
@@ -30,6 +31,43 @@ const responseSchema = {
   },
   required: ['discussao', 'encaminhamentos', 'naoRegistradas'],
 };
+
+/** Conselho de Classe: os quadros vêm da transcrição. */
+const schemaConselho = {
+  type: 'OBJECT',
+  properties: {
+    semRecurso: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          estudante: { type: 'STRING' },
+          situacao: { type: 'STRING', enum: ['sem-recurso', 'sem-prova-final'] },
+          disciplinas: { type: 'STRING' },
+        },
+        required: ['estudante', 'situacao', 'disciplinas'],
+      },
+    },
+    resultado: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: { estudante: { type: 'STRING' }, disciplinas: { type: 'STRING' } },
+        required: ['estudante', 'disciplinas'],
+      },
+    },
+  },
+  required: ['semRecurso', 'resultado'],
+};
+
+export function schemaRedacao(conselho: boolean) {
+  if (!conselho) return responseSchema;
+  return {
+    ...responseSchema,
+    properties: { ...responseSchema.properties, conselho: schemaConselho },
+    required: [...responseSchema.required, 'conselho'],
+  };
+}
 
 /** minúsculas, sem acentos nem pontuação, espaços colapsados. */
 export function normalizar(s: string): string {
@@ -72,7 +110,9 @@ function lerRascunho(resp: unknown): Rascunho {
     resumo: String(n?.resumo ?? ''),
     trechoOriginal: String(n?.trechoOriginal ?? ''),
   }));
-  return { discussao: obj.discussao, encaminhamentos: obj.encaminhamentos.map(String), naoRegistradas };
+  const rascunho: Rascunho = { discussao: obj.discussao, encaminhamentos: obj.encaminhamentos.map(String), naoRegistradas };
+  if (obj.conselho && typeof obj.conselho === 'object') rascunho.conselho = normalizarConselho(obj.conselho);
+  return rascunho;
 }
 
 export async function redigirAta(r: Reuniao, cfg: Config, opts?: OpcoesRetry): Promise<Rascunho> {
@@ -82,7 +122,7 @@ export async function redigirAta(r: Reuniao, cfg: Config, opts?: OpcoesRetry): P
   const corpo = {
     systemInstruction: { parts: [{ text: instrucoesRedacao(r.ficha, semFalantes(r.transcricao) ? { semFalantes: true, presentes: r.presentes } : undefined) }] },
     contents: [{ role: 'user', parts: [{ text: `TRANSCRIÇÃO DA REUNIÃO\n\n${transcricao}` }] }],
-    generationConfig: { temperature: 0.3, responseMimeType: 'application/json', responseSchema },
+    generationConfig: { temperature: 0.3, responseMimeType: 'application/json', responseSchema: schemaRedacao(ehConselho(r.ficha)) },
   };
   const rascunho = lerRascunho(await gerarConteudo(cfg.modeloRedacao, corpo, cfg.geminiKey, opts));
 

@@ -41,23 +41,32 @@ export function formatarTranscricao(t: Transcricao, semNomes = semFalantes(t)): 
 /** Regras extras do Conselho de Classe Deliberativo (Res. CONEPE/IFMA nº 3/2022); vazio nas demais reuniões. */
 export function regrasConselho(ficha: Ficha): string {
   if (!ehConselho(ficha)) return '';
-  const semRecurso = ficha.conselho?.semRecurso.filter((s) => s.estudante.trim()) ?? [];
-  const resultado = ficha.conselho?.resultado.filter((r) => r.estudante.trim()) ?? [];
-  const listaSem = semRecurso.length
-    ? semRecurso.map((s) => `  · ${s.estudante} – ${SITUACAO_TEXTO[s.situacao]} – ${listaDisciplinas(s.disciplinas).join('; ') || '(disciplinas não informadas)'}`).join('\n')
-    : '  (não informada)';
-  const quadro = resultado.length
-    ? resultado.map((r) => {
+  const corrigido = ficha.conselho;
+  const linhaSem = (c: NonNullable<Ficha['conselho']>) => c.semRecurso.length
+    ? c.semRecurso.map((s) => `  · ${s.estudante} – ${SITUACAO_TEXTO[s.situacao]} – ${listaDisciplinas(s.disciplinas).join('; ') || '(disciplinas não informadas)'}`).join('\n')
+    : '  (nenhum)';
+  const linhaRes = (c: NonNullable<Ficha['conselho']>) => c.resultado.length
+    ? c.resultado.map((r) => {
       const d = listaDisciplinas(r.disciplinas);
       return `  · ${r.estudante} – reprovado(a) em: ${d.join('; ') || 'nenhuma'} (total ${d.length}) – ${encaminhamentoDe(r)}`;
     }).join('\n')
-    : '  (não informado)';
+    : '  (nenhum)';
+  const quadros = corrigido
+    ? `QUADROS CORRIGIDOS PELO USUÁRIO (prevalecem sobre a transcrição; devolva-os iguais em "conselho" e, se a transcrição divergir, escreva [conferir] no ponto da divergência):
+- Estudantes sem recurso ou sem prova final:
+${linhaSem(corrigido)}
+- Resultado final:
+${linhaRes(corrigido)}`
+    : `QUADROS (extraia da transcrição; o sistema monta as tabelas e calcula total e encaminhamento, não as escreva na discussão):
+- "conselho.semRecurso": cada estudante que o coordenador apresentou como reprovado SEM recurso ou SEM prova final (reprovado por falta), com "situacao" "sem-recurso" ou "sem-prova-final" e "disciplinas" separadas por ponto e vírgula.
+- "conselho.resultado": um item por estudante tratado na reunião (com ou sem recurso), com "disciplinas" = as disciplinas em que ele PERMANECE reprovado depois das votações, separadas por ponto e vírgula (vazio se foi aprovado em todas).
+- Grafe os nomes como nos nomes citáveis; se o nome ou a disciplina não estiver claro, acrescente [conferir]. Não invente estudantes nem disciplinas; se a reunião não citar nenhum, devolva listas vazias.`;
   return `
 
 CONSELHO DE CLASSE DELIBERATIVO (Resolução CONEPE/IFMA nº 3/2022)
-Esta reunião é um Conselho de Classe Final Deliberativo de uma turma, que delibera em grau de recurso sobre a aprovação ou reprovação de estudantes após a recuperação final. O rito é: apresentação dos estudantes reprovados sem recurso ou sem prova final; depois, recurso por recurso e disciplina por disciplina, leitura do recurso pelo coordenador, parecer do(s) professor(es) da disciplina, manifestações (assistência estudantil, NAPNE, docentes) e votação.
+Esta reunião é um Conselho de Classe Final Deliberativo de uma turma, que delibera em grau de recurso sobre a aprovação ou reprovação de estudantes após a recuperação final. Os recursos, estudantes e disciplinas NÃO foram informados antes da reunião: identifique-os pela transcrição. O rito é: apresentação dos estudantes reprovados sem recurso ou sem prova final; depois, recurso por recurso e disciplina por disciplina, leitura do recurso pelo coordenador, parecer do(s) professor(es) da disciplina, manifestações (assistência estudantil, NAPNE, docentes) e votação.
 Na discussão:
-- Abra um parágrafo para cada recurso ("Recurso nº 01, do(a) estudante Fulano, nas disciplinas…"), na ordem em que foram tratados.
+- Abra um parágrafo para cada recurso ("Recurso nº 01, do(a) estudante Fulano, nas disciplinas…"), na ordem em que foram tratados, numerando os recursos nessa ordem se a reunião não os numerar.
 - Resuma o pedido do estudante em uma frase; NÃO transcreva a leitura do recurso.
 - Resuma o parecer do docente de cada disciplina e as manifestações, com quem as fez.
 - Sigilo (arts. 7º, VI, e 13, I): NÃO registre detalhes de saúde, deficiência, laudos, situação familiar, social ou financeira do estudante; registre só a conclusão da manifestação (ex.: "a representante do NAPNE manifestou-se favoravelmente, considerando o acompanhamento realizado").
@@ -66,10 +75,7 @@ Na discussão:
 - Em caso de empate, o estudante é considerado aprovado, desde que tenha a frequência mínima (art. 17, § 2º). Registre o empate.
 - Os representantes de turma não participam da deliberação nem da votação (art. 15, parágrafo único): se a reunião mencionar a saída ou a abstenção deles, registre.
 Nos encaminhamentos: uma frase por estudante com a situação final (disciplinas em que permanece reprovado e se segue para a série seguinte ou fica retido: até ${LIMITE_DEPENDENCIA} disciplinas reprovadas, segue para a série seguinte cursando-as no próximo ano; mais de ${LIMITE_DEPENDENCIA}, fica retido na mesma série), além das demais providências acordadas.
-Estudantes sem recurso ou sem prova final (informados pelo usuário; a tabela já sai na ata, não a repita):
-${listaSem}
-Quadro de resultado final informado pelo usuário (a tabela já sai na ata; se a transcrição divergir dele, escreva [conferir] no ponto da divergência):
-${quadro}`;
+${quadros}`;
 }
 
 /** Instruções de redação (estilo + filtragem + dados da ficha). Reutilizado pelo pacote do Claude. */
@@ -130,7 +136,7 @@ O conteúdo filtrado não pode aparecer, nem de forma resumida ou indireta, na d
 SAÍDA (JSON)
 - "discussao": texto da discussão, parágrafos separados por linha em branco.
 - "encaminhamentos": lista de frases.
-- "naoRegistradas": uma entrada por trecho filtrado, com "inicio" e "fim" em SEGUNDOS (número, a partir do início da gravação, copiados dos rótulos de tempo da transcrição), "falante" (nome), "motivo", "resumo" (uma frase neutra que descreva o assunto sem reproduzi-lo em detalhe) e "trechoOriginal" (cópia LITERAL das palavras da transcrição, sem alterar e SEM os rótulos "[mm:ss] Nome:"; se o trecho abranger várias linhas, junte só os textos).`;
+${ehConselho(ficha) ? '- "conselho": objeto com "semRecurso" e "resultado", conforme a seção CONSELHO DE CLASSE DELIBERATIVO.\n' : ''}- "naoRegistradas": uma entrada por trecho filtrado, com "inicio" e "fim" em SEGUNDOS (número, a partir do início da gravação, copiados dos rótulos de tempo da transcrição), "falante" (nome), "motivo", "resumo" (uma frase neutra que descreva o assunto sem reproduzi-lo em detalhe) e "trechoOriginal" (cópia LITERAL das palavras da transcrição, sem alterar e SEM os rótulos "[mm:ss] Nome:"; se o trecho abranger várias linhas, junte só os textos).`;
 }
 
 /** Instruções para unir os rótulos de falante dos blocos de transcrição e sugerir nomes. */

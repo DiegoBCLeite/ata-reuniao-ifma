@@ -1,6 +1,6 @@
 import type { Reuniao, Rascunho, Pessoa } from '../domain/types';
 import { dataPorExtenso, horaPorExtenso } from '../domain/extenso';
-import { SITUACAO_TEXTO, ehConselho, encaminhamentoDe, listaDisciplinas } from './conselho';
+import { SITUACAO_TEXTO, encaminhamentoDe, listaDisciplinas, quadrosConselho } from './conselho';
 
 /** Blocos intermediários: o mesmo conteúdo é renderizado em HTML e em texto. */
 type Trecho = { negrito?: boolean; texto: string };
@@ -107,7 +107,7 @@ function blocos(r: Reuniao, rasc: Rascunho): Bloco[] {
   titulo(`${n++}) PAUTA`);
   linha([{ texto: listaRomana(f.pauta) }], { justificado: true });
 
-  const conselho = ehConselho(f) ? f.conselho : undefined;
+  const conselho = quadrosConselho(f, rasc);
   const semRecurso = conselho?.semRecurso.filter((s) => s.estudante.trim()) ?? [];
   if (semRecurso.length) {
     titulo(`${n++}) ESTUDANTES SEM RECURSO OU SEM PROVA FINAL`);
