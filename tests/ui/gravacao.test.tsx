@@ -50,7 +50,7 @@ beforeEach(() => {
   m.obterReuniao.mockResolvedValue(nova());
   m.salvarReuniao.mockResolvedValue(undefined);
   m.proximaPosicaoAudio.mockResolvedValue({ indice: 3, segmento: 1, inicioSeg: 90 });
-  m.listarMicrofones.mockResolvedValue([{ deviceId: 'usb', label: 'Microfone USB' }]);
+  m.listarMicrofones.mockResolvedValue({ padrao: 'Microfone (Realtek)', microfones: [{ deviceId: 'usb', label: 'Microfone USB' }] });
   m.inst.iniciar = vi.fn().mockResolvedValue(undefined);
   m.inst.pausar = vi.fn();
   m.inst.retomar = vi.fn().mockResolvedValue(undefined);
@@ -63,6 +63,7 @@ describe('Gravacao', () => {
     render(<Gravacao id="r1" />);
     expect(await screen.findByText(/Avise os participantes de que a reunião será gravada/)).toBeTruthy();
     expect(await screen.findByText('Microfone USB')).toBeTruthy();
+    expect(screen.getByText('Padrão do sistema: Microfone (Realtek)')).toBeTruthy();
   });
 
   it('Entendi, iniciar começa a gravar, grava horaInicio e estado gravando', async () => {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { EstadoReuniao, Reuniao } from '../domain/types';
 import { Gravador, listarMicrofones, type EventoGravador } from '../recording/recorder';
+import type { ListaMicrofones } from '../recording/microfones';
 import { obterReuniao, proximaPosicaoAudio, salvarReuniao, obterConfig } from '../storage/db';
 import { FaixaAviso } from './componentes/FaixaAviso';
 import { enfileirar } from '../fila/fila';
@@ -17,7 +18,7 @@ const JA_GRAVADA: EstadoReuniao[] = ['gravada', 'transcrita', 'conferida', 'redi
 export function Gravacao({ id }: { id: string }) {
   const [reuniao, setReuniao] = useState<Reuniao | undefined>();
   const [carregado, setCarregado] = useState(false);
-  const [microfones, setMicrofones] = useState<{ deviceId: string; label: string }[]>([]);
+  const [microfones, setMicrofones] = useState<ListaMicrofones>({ microfones: [] });
   const [deviceId, setDeviceId] = useState('');
   const [fase, setFase] = useState<'pronta' | 'gravando' | 'pausada'>('pronta');
   const [evento, setEvento] = useState<EventoGravador | undefined>();
@@ -69,7 +70,7 @@ export function Gravacao({ id }: { id: string }) {
         if (s.gravador.estado === 'pausada' && r.estado !== 'pausada') void gravar({ estado: 'pausada' }).catch(() => {});
       }
     });
-    void listarMicrofones().then(setMicrofones).catch(() => setMicrofones([]));
+    void listarMicrofones().then(setMicrofones).catch(() => setMicrofones({ microfones: [] }));
     return () => {
       cancelado = true;
       if (sessao.current) sessao.current.ouvintes = null; // só desvincula: a gravação continua
@@ -182,8 +183,8 @@ export function Gravacao({ id }: { id: string }) {
 
       <label class="campo"><span>Microfone</span>
         <select aria-label="Microfone" value={deviceId} onChange={(e) => setDeviceId((e.currentTarget as HTMLSelectElement).value)}>
-          <option value="">Microfone padrão</option>
-          {microfones.map((m) => <option key={m.deviceId} value={m.deviceId}>{m.label}</option>)}
+          <option value="">{microfones.padrao ? `Padrão do sistema: ${microfones.padrao}` : 'Padrão do sistema'}</option>
+          {microfones.microfones.map((m) => <option key={m.deviceId} value={m.deviceId}>{m.label}</option>)}
         </select>
       </label>
 

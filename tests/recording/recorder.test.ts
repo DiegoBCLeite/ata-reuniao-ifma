@@ -409,16 +409,41 @@ describe('Gravador - concorrência e falhas de abertura', () => {
 });
 
 describe('listarMicrofones', () => {
-  it('devolve só entradas de áudio', async () => {
-    (navigator.mediaDevices.enumerateDevices as ReturnType<typeof vi.fn>).mockResolvedValue([
-      { kind: 'audioinput', deviceId: 'a', label: 'Mic A' },
+  const enumerar = () => navigator.mediaDevices.enumerateDevices as ReturnType<typeof vi.fn>;
+
+  it('devolve só entradas de áudio e separa o padrão do sistema', async () => {
+    enumerar().mockResolvedValue([
+      { kind: 'audioinput', deviceId: 'default', label: 'Padrão - Microfone (Realtek(R) Audio)' },
+      { kind: 'audioinput', deviceId: 'communications', label: 'Comunicações - Headset (USB)' },
+      { kind: 'audioinput', deviceId: 'a', label: 'Microfone (Realtek(R) Audio)' },
       { kind: 'videoinput', deviceId: 'v', label: 'Cam' },
-      { kind: 'audioinput', deviceId: 'b', label: '' },
+      { kind: 'audioinput', deviceId: 'b', label: 'Headset (USB)' },
     ]);
-    expect(await listarMicrofones()).toEqual([
-      { deviceId: 'a', label: 'Mic A' },
-      { deviceId: 'b', label: 'Microfone 2' },
-    ]);
+    expect(await listarMicrofones()).toEqual({
+      padrao: 'Microfone (Realtek(R) Audio)',
+      microfones: [
+        { deviceId: 'a', label: 'Microfone (Realtek(R) Audio)' },
+        { deviceId: 'b', label: 'Headset (USB)' },
+      ],
+    });
+  });
+
+  it('sem nomes (permissão ainda não dada): pede o microfone uma vez, solta e lista de novo com os nomes', async () => {
+    enumerar()
+      .mockResolvedValueOnce([{ kind: 'audioinput', deviceId: 'a', label: '' }])
+      .mockResolvedValueOnce([
+        { kind: 'audioinput', deviceId: 'default', label: 'Default - Mic A' },
+        { kind: 'audioinput', deviceId: 'a', label: 'Mic A' },
+      ]);
+    expect(await listarMicrofones()).toEqual({ padrao: 'Mic A', microfones: [{ deviceId: 'a', label: 'Mic A' }] });
+    expect(amb.getUserMedia).toHaveBeenCalledWith({ audio: true });
+    expect(amb.streams[0].track.stop).toHaveBeenCalled();
+  });
+
+  it('permissão negada: lista sem nomes, numerada', async () => {
+    enumerar().mockResolvedValue([{ kind: 'audioinput', deviceId: 'a', label: '' }, { kind: 'audioinput', deviceId: 'b', label: '' }]);
+    amb.getUserMedia.mockRejectedValueOnce(new Error('NotAllowedError'));
+    expect(await listarMicrofones()).toEqual({ microfones: [{ deviceId: 'a', label: 'Microfone 1' }, { deviceId: 'b', label: 'Microfone 2' }] });
   });
 });
 
