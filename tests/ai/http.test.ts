@@ -64,8 +64,28 @@ describe('fetchComRetry', () => {
     expect(fetchMock).toHaveBeenCalledTimes(4);
   });
 
+  it('servidor sobrecarregado (503): insiste por cerca de 2 minutos antes de desistir', async () => {
+    const { fetchMock, esperar } = setup([resp(503), resp(503), resp(503), resp(503), resp(503), resp(503), resp(200)]);
+    await expect(fetchComRetry('http://x', {}, { esperar })).resolves.toBeInstanceOf(Response);
+    expect(fetchMock).toHaveBeenCalledTimes(7);
+    expect(esperar.mock.calls.map(([ms]) => ms)).toEqual([2000, 4000, 8000, 16000, 32000, 60000]);
+  });
+
+  it('servidor sobrecarregado até o fim: mensagem clara pedindo para esperar', async () => {
+    const { esperar } = setup(Array.from({ length: 7 }, () => resp(503)));
+    const e = await fetchComRetry('http://x', {}, { esperar }).catch((x) => x);
+    expect(e).toBeInstanceOf(ErroHttp);
+    expect(e.message).toBe('O servidor do Gemini está sobrecarregado no momento (erro 503). Espere alguns minutos e toque em Tentar de novo.');
+  });
+
+  it('cota (429) continua com 3 novas tentativas', async () => {
+    const { fetchMock, esperar } = setup([resp(429), resp(429), resp(429), resp(429)]);
+    await expect(fetchComRetry('http://x', {}, { esperar })).rejects.toBeInstanceOf(ErroCota);
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
   it('5xx persistente lança Error com o status', async () => {
-    const { esperar } = setup([resp(503), resp(503), resp(503), resp(503)]);
+    const { esperar } = setup(Array.from({ length: 7 }, () => resp(503)));
     await expect(fetchComRetry('http://x', {}, { esperar })).rejects.toThrow(/503/);
   });
 
@@ -142,7 +162,7 @@ describe('fetchComRetry - cancelamento, tempo e provedor', () => {
       .rejects.toThrow('Cota da Groq esgotada');
     s = setup([resp(503), resp(503)]);
     const e = await fetchComRetry('http://x', {}, { esperar: s.esperar, tentativas: 1, provedor: 'Groq' }).catch((x) => x);
-    expect(e.message).toBe('O servidor da Groq respondeu com erro 503.');
+    expect(e.message).toBe('O servidor da Groq está sobrecarregado no momento (erro 503). Espere alguns minutos e toque em Tentar de novo.');
     expect(e).toBeInstanceOf(ErroHttp);
   });
 

@@ -63,6 +63,27 @@ describe('interpretarRespostaClaude', () => {
     expect(r.encaminhamentos).toEqual([]);
     expect(r.naoRegistradas[0]).toMatchObject({ inicio: 3723, fim: 3729, falante: 'Ana', motivo: 'pedido_nao_registrar', trechoOriginal: 'trecho sem aspas' });
   });
+  it('aceita títulos sem ## (resposta copiada já formatada do Claude.ai)', () => {
+    const txt = 'DISCUSSÃO\nAos treze dias, reuniram-se.\n\nENCAMINHAMENTOS\nDefinir o cardápio.\nEnviar o convite.\n\nFALAS NÃO REGISTRADAS\n[01:05–01:10] Um docente | fora_da_pauta | Almoço | "Vamos falar do almoço"\n';
+    const r = interpretarRespostaClaude(txt);
+    expect(r.discussao).toBe('Aos treze dias, reuniram-se.');
+    expect(r.encaminhamentos).toEqual(['Definir o cardápio.', 'Enviar o convite.']);
+    expect(r.naoRegistradas[0]).toMatchObject({ inicio: 65, fim: 70, falante: 'Um docente' });
+  });
+
+  it('aceita títulos em negrito, com dois-pontos, numerados ou sem acento', () => {
+    const txt = '**Discussão:**\nTexto.\n2) ENCAMINHAMENTOS\n- Um.\n**FALAS NAO REGISTRADAS**\nNenhuma.';
+    const r = interpretarRespostaClaude(txt);
+    expect(r.discussao).toBe('Texto.');
+    expect(r.encaminhamentos).toEqual(['Um.']);
+    expect(r.naoRegistradas).toEqual([]);
+  });
+
+  it('frase que só menciona a seção não vira título', () => {
+    const r = interpretarRespostaClaude('## DISCUSSÃO\nOs encaminhamentos foram aprovados.\n## ENCAMINHAMENTOS\n- a\n## FALAS NÃO REGISTRADAS\nNenhuma');
+    expect(r.discussao).toBe('Os encaminhamentos foram aprovados.');
+  });
+
   it('seção vazia ou "Nenhuma" vira lista vazia', () => {
     const r = interpretarRespostaClaude('## DISCUSSÃO\nX\n## ENCAMINHAMENTOS\n- Nenhum\n## FALAS NÃO REGISTRADAS\nNenhuma\n');
     expect(r.encaminhamentos).toEqual([]);

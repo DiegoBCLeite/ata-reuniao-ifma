@@ -53,14 +53,30 @@ ${formatarTranscricao(t, false)}
 `;
 }
 
+const semAcento = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+/**
+ * Linha que é só o nome de uma seção. Aceita '## DISCUSSÃO' e também o que sobra quando a resposta
+ * é copiada já formatada do Claude.ai: sem '##', em negrito, com dois-pontos, numerada ou sem acento.
+ */
+function tituloDeSecao(linha: string): (typeof SECOES)[number] | undefined {
+  const limpo = linha.trim()
+    .replace(/^#{1,6}\s*/, '')
+    .replace(/[*_]/g, '')
+    .replace(/^(\d+|[ivx]+)\s*[).:–—-]\s*/i, '')
+    .replace(/[\s:#]+$/, '')
+    .trim();
+  const chave = semAcento(limpo).toUpperCase();
+  return SECOES.find((s) => semAcento(s) === chave);
+}
+
 function dividirSecoes(txt: string): Record<(typeof SECOES)[number], string | undefined> {
   const out: Record<string, string | undefined> = {};
   let atual: string | undefined;
   let linhas: string[] = [];
   const fechar = () => { if (atual) out[atual] = linhas.join('\n').trim(); };
   for (const linha of txt.replace(/\r\n?/g, '\n').split('\n')) {
-    const m = linha.match(/^\s{0,3}#{1,6}\s*(.+?)\s*#*\s*$/);
-    const nome = m ? SECOES.find((s) => s === m[1].replace(/[*_:]/g, '').trim().toUpperCase()) : undefined;
+    const nome = tituloDeSecao(linha);
     if (nome) {
       fechar();
       atual = nome;

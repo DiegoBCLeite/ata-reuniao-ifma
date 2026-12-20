@@ -96,7 +96,9 @@ function esperarOuCancelar(espera: Promise<void>, sinal?: AbortSignal): Promise<
 
 /** fetch com retentativas em 429, 5xx e erro de rede/tempo esgotado. Outros 4xx voltam sem repetir. */
 export async function fetchComRetry(url: string, init?: RequestInit, opts: OpcoesRetry = {}): Promise<Response> {
-  const tentativas = opts.tentativas ?? 3;
+  // servidor sobrecarregado (5xx) costuma durar minutos: insiste mais (≈ 2 min no total) que na cota
+  const tentativasCota = opts.tentativas ?? 3;
+  const tentativasServidor = opts.tentativas ?? 6;
   const baseMs = opts.baseMs ?? 2000;
   const esperar = opts.esperar ?? esperarPadrao;
   const provedor = opts.provedor ?? 'Gemini';
@@ -118,12 +120,14 @@ export async function fetchComRetry(url: string, init?: RequestInit, opts: Opcoe
 
     if (resposta && resposta.status !== 429 && resposta.status < 500) return resposta;
 
-    if (n >= tentativas) {
+    const limite = resposta && resposta.status >= 500 ? tentativasServidor : tentativasCota;
+    if (n >= limite) {
       if (!resposta) throw new ErroConexao(provedor, erroRede);
       if (resposta.status === 429) throw new ErroCota(provedor);
-      throw new ErroHttp(provedor, resposta.status, `O servidor ${de(provedor)} respondeu com erro ${resposta.status}.`);
+      throw new ErroHttp(provedor, resposta.status,
+        `O servidor ${de(provedor)} está sobrecarregado no momento (erro ${resposta.status}). Espere alguns minutos e toque em Tentar de novo.`);
     }
-    const espera = (resposta && retryAfterMs(resposta)) ?? baseMs * 2 ** n;
+    const espera = (resposta && retryAfterMs(resposta)) ?? Math.min(baseMs * 2 ** n, RETRY_AFTER_MAX_MS);
     await esperarOuCancelar(esperar(espera), sinal);
   }
 }
