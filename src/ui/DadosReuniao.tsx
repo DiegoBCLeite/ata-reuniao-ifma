@@ -6,6 +6,13 @@ import { ListaResultado, ListaSemRecurso } from './componentes/Conselho';
 export type AlteracaoDados = { presentes: Pessoa[]; ausentes: Ausente[]; horaInicio?: string; horaFim?: string; conselho?: DadosConselho };
 const val = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
+/** Só grava os quadros na ficha (como correção) se o usuário mudou o que veio da transcrição. */
+function quadrosAlterados(r: Reuniao, c: DadosConselho): { conselho?: DadosConselho } {
+  const limpo = limparConselho(c)!;
+  const base = r.ficha.conselho ?? limparConselho(r.rascunho?.conselho ?? conselhoVazio());
+  return JSON.stringify(limpo) === JSON.stringify(base) ? {} : { conselho: limpo };
+}
+
 /** Seção recolhível para corrigir horários, presentes e ausentes. Só altera a reunião ao aplicar. */
 export function DadosReuniao({ reuniao, aoAplicar, desabilitado }: {
   reuniao: Reuniao; aoAplicar(a: AlteracaoDados): void; desabilitado?: boolean;
@@ -15,7 +22,7 @@ export function DadosReuniao({ reuniao, aoAplicar, desabilitado }: {
   const [horaInicio, setHoraInicio] = useState(reuniao.ficha.horaInicio ?? '');
   const [horaFim, setHoraFim] = useState(reuniao.ficha.horaFim ?? '');
   const conselhoAtivo = ehConselho(reuniao.ficha);
-  const [conselho, setConselho] = useState<DadosConselho>(reuniao.ficha.conselho ?? conselhoVazio());
+  const [conselho, setConselho] = useState<DadosConselho>(reuniao.ficha.conselho ?? reuniao.rascunho?.conselho ?? conselhoVazio());
 
   const mudouPresente = (i: number, p: Partial<Pessoa>) => setPresentes(presentes.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const mudouAusente = (i: number, a: Partial<Ausente> & { nome?: string }) =>
@@ -73,7 +80,7 @@ export function DadosReuniao({ reuniao, aoAplicar, desabilitado }: {
       <button type="button" class="primario" disabled={desabilitado}
         title={desabilitado ? 'Aguarde a ata ser regenerada.' : undefined} onClick={() => aoAplicar({
         presentes, ausentes, horaInicio: horaInicio || undefined, horaFim: horaFim || undefined,
-        ...(conselhoAtivo ? { conselho: limparConselho(conselho) } : {}),
+        ...(conselhoAtivo ? quadrosAlterados(reuniao, conselho) : {}),
       })}>Aplicar alterações</button>
     </details>
   );

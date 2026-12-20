@@ -15,6 +15,7 @@ export type Ficha = {
   opcoes: { incluirAusencias: boolean; discussaoEncaminhamentosJuntos: boolean };
   /** Ausente = 'geral'. 'conselho-classe' acrescenta as regras da Res. CONEPE/IFMA 3/2022 ao prompt e os quadros à ata. */
   tipoReuniao?: TipoReuniao;
+  /** Quadros do conselho corrigidos pelo usuário em "Dados da reunião" (prevalecem sobre os extraídos pela IA). */
   conselho?: DadosConselho;
 };
 export type OpcaoTranscricao = 'gemini' | 'groq' | 'local';
@@ -24,7 +25,9 @@ export type Falante = { id: string; nomeSugerido?: string; confianca: 'alta' | '
 export type Transcricao = { segmentos: Segmento[]; falantes: Falante[]; origem: 'gemini' | 'groq' | 'local' };
 export type NaoRegistrada = { inicio: number; fim: number; falante: string;
   motivo: 'pedido_nao_registrar' | 'fora_da_pauta' | 'fora_da_pauta_duvida'; resumo: string; trechoOriginal: string };
-export type Rascunho = { discussao: string /* parágrafos separados por \n\n */; encaminhamentos: string[]; naoRegistradas: NaoRegistrada[] };
+export type Rascunho = { discussao: string /* parágrafos separados por \n\n */; encaminhamentos: string[]; naoRegistradas: NaoRegistrada[];
+  /** Conselho de Classe: quadros extraídos da transcrição pela IA. */
+  conselho?: DadosConselho };
 export type Ausente = { pessoa: Pessoa; motivo: string };  // padrão "Ausente"
 export type EstadoReuniao = 'ficha' | 'gravando' | 'pausada' | 'gravada' | 'transcrita' | 'conferida' | 'redigida';
 export type Reuniao = { id: string; criadaEm: number; estado: EstadoReuniao; ficha: Ficha;

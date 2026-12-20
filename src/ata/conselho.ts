@@ -1,4 +1,4 @@
-import type { DadosConselho, Ficha, ResultadoEstudante } from '../domain/types';
+import type { DadosConselho, EstudanteSemRecurso, Ficha, Rascunho, ResultadoEstudante } from '../domain/types';
 
 /** Até este número de disciplinas reprovadas o estudante segue para a série seguinte (regra do rito do campus). */
 export const LIMITE_DEPENDENCIA = 3;
@@ -32,11 +32,37 @@ export const SITUACAO_TEXTO = {
 export const PAUTA_CONSELHO = [
   'Abertura, verificação do quórum e escolha do(a) secretário(a)',
   'Apresentação dos estudantes reprovados sem recurso ou sem prova final',
-  'Recurso nº 01 – [estudante] – [disciplinas]',
+  'Análise dos recursos, recurso por recurso e disciplina por disciplina: leitura do recurso, parecer dos professores, manifestações e votação',
   'Resultado final da deliberação por estudante',
   'Disciplinas que os estudantes retidos poderão cursar no próximo ano, se houver',
   'Informes e encerramento',
 ];
+
+/** Quadros da ata: a correção do usuário prevalece; sem ela, os extraídos da transcrição. */
+export function quadrosConselho(f: Ficha, rasc?: Rascunho): DadosConselho | undefined {
+  if (!ehConselho(f)) return undefined;
+  return f.conselho ?? rasc?.conselho;
+}
+
+const SITUACOES: EstudanteSemRecurso['situacao'][] = ['sem-recurso', 'sem-prova-final'];
+
+/** Normaliza os quadros vindos da IA (JSON ou Markdown): tipos, situação válida, sem linhas vazias. */
+export function normalizarConselho(bruto: unknown): DadosConselho {
+  const o = (bruto ?? {}) as { semRecurso?: unknown; resultado?: unknown };
+  const lista = (x: unknown): any[] => (Array.isArray(x) ? x : []);
+  const disc = (x: unknown) => (Array.isArray(x) ? x.map(String).join('; ') : String(x ?? '')).trim();
+  return limparConselho({
+    semRecurso: lista(o.semRecurso).map((s) => ({
+      estudante: String(s?.estudante ?? '').trim(),
+      situacao: SITUACOES.includes(s?.situacao) ? s.situacao : 'sem-recurso',
+      disciplinas: disc(s?.disciplinas),
+    })),
+    resultado: lista(o.resultado).map((r) => ({
+      estudante: String(r?.estudante ?? '').trim(),
+      disciplinas: /^nenhuma\.?$/i.test(disc(r?.disciplinas)) ? '' : disc(r?.disciplinas),
+    })),
+  })!;
+}
 
 /** Limpa linhas vazias antes de salvar. */
 export function limparConselho(c: DadosConselho | undefined): DadosConselho | undefined {

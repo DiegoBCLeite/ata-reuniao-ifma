@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
-import { encaminhamentoDe, encaminhamentoPadrao, limparConselho, listaDisciplinas } from '../../src/ata/conselho';
+import { encaminhamentoDe, encaminhamentoPadrao, limparConselho, listaDisciplinas, normalizarConselho } from '../../src/ata/conselho';
+import { schemaRedacao } from '../../src/ai/redigir';
+import { interpretarRespostaClaude, montarPacoteClaude } from '../../src/ai/pacoteClaude';
 import { montarAtaHtml, montarAtaTexto } from '../../src/ata/montarAta';
 import { instrucoesRedacao } from '../../src/ai/prompts';
 import { reuniaoExemplo, rascunhoExemplo } from '../fixtures/reuniaoExemplo';
@@ -68,5 +70,56 @@ describe('ata do conselho', () => {
     expect(p).toContain('art. 15, parágrafo único');
     expect(p.indexOf('CONSELHO DE CLASSE DELIBERATIVO')).toBeLessThan(p.indexOf('REGRAS DE FILTRAGEM'));
     expect(instrucoesRedacao(reuniaoExemplo.ficha)).not.toContain('CONSELHO DE CLASSE DELIBERATIVO');
+  });
+});
+
+describe('quadros extraídos da transcrição', () => {
+  const extraido = { semRecurso: [], resultado: [{ estudante: 'Da IA', disciplinas: 'Física I' }] };
+  const semFicha: Reuniao = { ...conselho, ficha: { ...conselho.ficha, conselho: undefined } };
+
+  it('a ata usa os quadros da IA quando o usuário não corrigiu', () => {
+    const h = montarAtaHtml(semFicha, { ...rascunhoExemplo, conselho: extraido });
+    expect(h).toContain('Da IA');
+  });
+
+  it('a correção do usuário prevalece sobre a IA', () => {
+    const h = montarAtaHtml(conselho, { ...rascunhoExemplo, conselho: extraido });
+    expect(h).not.toContain('Da IA');
+    expect(h).toContain('Aluno Dois');
+  });
+
+  it('normaliza o que vem da IA', () => {
+    expect(normalizarConselho({
+      semRecurso: [{ estudante: ' A ', situacao: 'outra', disciplinas: ['X', 'Y'] }, { estudante: '' }],
+      resultado: [{ estudante: 'B', disciplinas: 'nenhuma' }],
+    })).toEqual({ semRecurso: [{ estudante: 'A', situacao: 'sem-recurso', disciplinas: 'X; Y' }], resultado: [{ estudante: 'B', disciplinas: '' }] });
+    expect(normalizarConselho(null)).toEqual({ semRecurso: [], resultado: [] });
+  });
+
+  it('sem correção, o prompt pede para extrair os quadros e o campo "conselho"', () => {
+    const p = instrucoesRedacao(semFicha.ficha);
+    expect(p).toContain('NÃO foram informados antes da reunião');
+    expect(p).toContain('"conselho.resultado"');
+    expect(p).toContain('- "conselho": objeto');
+    expect(p).not.toContain('QUADROS CORRIGIDOS');
+    expect(instrucoesRedacao(conselho.ficha)).toContain('QUADROS CORRIGIDOS PELO USUÁRIO');
+  });
+
+  it('o schema do Gemini só exige "conselho" no modelo de conselho', () => {
+    expect(schemaRedacao(true).required).toContain('conselho');
+    expect(schemaRedacao(false).required).not.toContain('conselho');
+  });
+
+  it('o pacote do Claude pede e lê as seções de quadros', () => {
+    const r: Reuniao = { ...semFicha, transcricao: { origem: 'groq', falantes: [], segmentos: [{ id: '1', inicio: 0, fim: 1, falanteId: '?', texto: 'oi' }] } };
+    expect(montarPacoteClaude(r)).toContain('## RESULTADO FINAL');
+    expect(montarPacoteClaude({ ...r, ficha: reuniaoExemplo.ficha })).not.toContain('## RESULTADO FINAL');
+    const resp = `## DISCUSSÃO\nTexto.\n\n## ENCAMINHAMENTOS\n- Nenhum\n\n## FALAS NÃO REGISTRADAS\nNenhuma\n\n## ESTUDANTES SEM RECURSO\n- Ana | sem-prova-final | Química I; Biologia I\n\n## RESULTADO FINAL\n- Ana | Química I; Biologia I\n- Beto | nenhuma\n`;
+    const rasc = interpretarRespostaClaude(resp);
+    expect(rasc.conselho).toEqual({
+      semRecurso: [{ estudante: 'Ana', situacao: 'sem-prova-final', disciplinas: 'Química I; Biologia I' }],
+      resultado: [{ estudante: 'Ana', disciplinas: 'Química I; Biologia I' }, { estudante: 'Beto', disciplinas: '' }],
+    });
+    expect(interpretarRespostaClaude('## DISCUSSÃO\nT\n## ENCAMINHAMENTOS\nNenhum\n## FALAS NÃO REGISTRADAS\nNenhuma').conselho).toBeUndefined();
   });
 });

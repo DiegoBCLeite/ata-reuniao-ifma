@@ -118,25 +118,23 @@ describe('Ficha', () => {
     await waitFor(() => expect((screen.getByLabelText('Motivo da reunião') as HTMLTextAreaElement).value).toBe('Conselho Final'));
     expect((screen.getByLabelText('Modelo de ata') as HTMLSelectElement).value).toBe('conselho-classe');
     expect((screen.getByLabelText('Nomes que podem ser citados (um por linha, opcional)') as HTMLTextAreaElement).value).toBe('Fulano\nBeltrano');
-    expect(screen.getByText('Resultado final da deliberação')).toBeTruthy();
+    expect(screen.getByText(/identificados pela IA na transcrição/)).toBeTruthy();
   });
 
-  it('no modelo de conselho, salva os quadros sem linhas vazias', async () => {
+  it('no modelo de conselho, não pede os quadros antes da gravação', async () => {
     render(<Ficha />);
     await waitFor(() => expect((screen.getByLabelText('Sigla') as HTMLInputElement).value).toBe('DE-SJP'));
     fireEvent.change(screen.getByLabelText('Modelo de ata'), { target: { value: 'conselho-classe' } });
+    expect(screen.queryByText('Resultado final da deliberação')).toBeNull();
     preencher('Motivo da reunião', 'Conselho');
     preencher('Convocado 1 - nome', 'Ana');
     preencher('Convocado 2 - nome', 'Bruno');
-    fireEvent.click(screen.getByText('Adicionar estudante ao resultado'));
-    fireEvent.click(screen.getByText('Adicionar estudante ao resultado'));
-    preencher('Resultado 1 - estudante', 'Aluna');
-    preencher('Resultado 1 - disciplinas reprovadas', 'Física I; Matemática I');
     fireEvent.click(screen.getByText('Salvar e ir para gravação'));
     await waitFor(() => expect(db.salvarReuniao).toHaveBeenCalled());
     const r = db.salvarReuniao.mock.calls[0][0];
     expect(r.ficha.tipoReuniao).toBe('conselho-classe');
-    expect(r.ficha.conselho).toEqual({ semRecurso: [], resultado: [{ estudante: 'Aluna', disciplinas: 'Física I; Matemática I' }] });
+    expect(r.ficha.conselho).toBeUndefined();
+    expect(r.ficha.pauta.length).toBe(6);
   });
 });
 
