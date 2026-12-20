@@ -4,12 +4,13 @@ import type { Config, OpcaoTranscricao } from '../../domain/types';
 import { aoMudarFila, cancelar, dispensar, tentarDeNovo, trocarOpcao, type VistaItem } from '../../fila/fila';
 import { obterConfig } from '../../storage/db';
 import { navegar } from '../router';
+import { Progresso } from './Progresso';
 import { EscolhaTranscricao, comConfirmacao, faltaChave } from './EscolhaTranscricao';
 
 function estado(i: VistaItem): string {
   switch (i.estado) {
     case 'na-fila': return 'Na fila';
-    case 'transcrevendo': return `Transcrevendo — ${Math.round(i.pct ?? 0)}%`;
+    case 'transcrevendo': return 'Transcrevendo'; // o percentual fica na barra logo abaixo
     case 'pronta': return 'Pronta para conferir';
     case 'erro': return `Erro: ${i.erro ?? 'a transcrição falhou.'}`;
     case 'ja-transcrita': return 'Já transcrita no outro aparelho';
@@ -53,7 +54,7 @@ export function FilaTranscricoes() {
         <div class="banner-item" key={i.reuniaoId}>
           <span>{i.titulo} — {NOME_OPCAO[i.opcao]}</span>
           <strong>{estado(i)}</strong>
-          {i.estado === 'transcrevendo' && i.etapa && <span class="dica">{i.etapa}</span>}
+          {i.estado === 'transcrevendo' && <Progresso compacto pct={i.pct ?? 0} rotulo={i.etapa ?? 'Preparando…'} />}
           {(i.estado === 'na-fila' || i.estado === 'transcrevendo') && (
             <button type="button" class="secundario" onClick={() => void cancelar(i.reuniaoId)}>Cancelar</button>
           )}

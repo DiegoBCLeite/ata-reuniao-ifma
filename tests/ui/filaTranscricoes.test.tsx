@@ -42,7 +42,8 @@ describe('FilaTranscricoes', () => {
     ];
     render(<FilaTranscricoes />);
     expect(screen.getByText('Transcrições')).toBeTruthy();
-    expect(screen.getByText('Transcrevendo — 40%')).toBeTruthy();
+    expect(screen.getByText('Transcrevendo')).toBeTruthy();
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('40');
     expect(screen.getByText('trecho 1 de 2')).toBeTruthy();
     expect(screen.getByText('Na fila')).toBeTruthy();
     expect(screen.getByText('Pronta para conferir')).toBeTruthy();

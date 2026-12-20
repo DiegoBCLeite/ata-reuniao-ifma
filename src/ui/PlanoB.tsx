@@ -9,6 +9,7 @@ import { textoErroIA } from './componentes/ErroIA';
 import { MarcarPresencas, marcasIniciais, presencasDeMarcas, type Marca } from './componentes/MarcarPresencas';
 import { CONFIRMA_DESCARTE } from './resultadoUtil';
 import { navegar } from './router';
+import { Progresso } from './componentes/Progresso';
 
 type Fase =
   | { tipo: 'carregando' } | { tipo: 'inexistente' }
@@ -76,10 +77,7 @@ export function PlanoB({ id }: { id: string }) {
     return (
       <main>
         <h1>Plano B: transcrevendo com a Groq</h1>
-        <p>{fase.etapa}</p>
-        <div class="nivel" role="progressbar" aria-label="Progresso" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(fase.pct)}>
-          <div class="nivel-barra" style={{ width: `${Math.round(fase.pct)}%` }} />
-        </div>
+        <div class="cartao cartao-progresso"><Progresso pct={fase.pct} rotulo={fase.etapa} /></div>
       </main>
     );
   }

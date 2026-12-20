@@ -14,10 +14,10 @@ export default defineConfig({
       workbox: {
         // Só o "casco" do app é pré-armazenado. Chamadas às APIs (Gemini, Groq)
         // nunca passam pelo cache.
-        globPatterns: ['**/*.{js,css,html,png,svg,webmanifest}'],
+        globPatterns: ['**/*.{js,css,html,png,svg,webmanifest,woff2}'],
         // A transcrição neste computador (thread do Whisper e o motor .wasm, ~28 MB) só é baixada
         // quando a opção é usada; depois fica guardada para funcionar sem internet.
-        globIgnores: ['**/whisperWorker-*.js'],
+        globIgnores: ['**/whisperWorker-*.js', '**/open-sans-{greek,greek-ext,cyrillic,cyrillic-ext,hebrew,vietnamese,math,symbols}-*.woff2'],
         runtimeCaching: [{
           urlPattern: ({ url, sameOrigin }) => sameOrigin && /\/assets\/(whisperWorker-.*\.js|.*\.wasm)$/.test(url.pathname),
           handler: 'CacheFirst',

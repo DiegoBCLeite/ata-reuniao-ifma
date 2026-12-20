@@ -8,6 +8,7 @@ import { ConferenciaFalantes } from './ConferenciaFalantes';
 import { PresencasSemFalantes } from './PresencasSemFalantes';
 import { EscolhaTranscricao, comConfirmacao, faltaChave } from './componentes/EscolhaTranscricao';
 import { navegar } from './router';
+import { Progresso } from './componentes/Progresso';
 
 type Fase =
   | { tipo: 'carregando' } | { tipo: 'inexistente' }
@@ -110,13 +111,10 @@ export function Processamento({ id }: { id: string }) {
     <main>
       <h1>Processando a reunião</h1>
       {item.estado === 'na-fila'
-        ? <p>Na fila — aguardando as transcrições anteriores.</p>
+        ? <div class="cartao cartao-progresso"><p>Na fila — aguardando as transcrições anteriores.</p><Progresso pct={0} rotulo="Aguardando a vez" /></div>
         : <>
           <p>Transcrevendo com {NOME_OPCAO[item.opcao]}</p>
-          <p class="dica">{item.etapa ?? 'Preparando…'}</p>
-          <div class="nivel" role="progressbar" aria-label="Progresso" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}>
-            <div class="nivel-barra" style={{ width: `${pct}%` }} />
-          </div>
+          <div class="cartao cartao-progresso"><Progresso pct={pct} rotulo={item.etapa ?? 'Preparando…'} /></div>
         </>}
       <p class="dica">Você pode sair desta tela: a transcrição continua em segundo plano.</p>
       <button type="button" class="secundario" onClick={() => void cancelar(id)}>Cancelar</button>

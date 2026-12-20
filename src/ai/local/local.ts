@@ -81,7 +81,7 @@ function pedir(w: WorkerLike, modelo: ModeloLocal, audio: Float32Array, progress
     w.onmessage = ({ data }) => {
       armar();
       if (data?.tipo === 'download') {
-        progresso(`Baixando o modelo (só na primeira vez): ${Math.round(data.mb)} de ${Math.round(data.totalMb)} MB…`, 0);
+        progresso(`Baixando o modelo (só na primeira vez): ${Math.round(data.mb)} de ${Math.round(data.totalMb)} MB…`, data.totalMb ? Math.min(100, (data.mb / data.totalMb) * 100) : 0);
       } else if (data?.tipo === 'resultado' && data.id === id) {
         limpar();
         resolve(data.chunks ?? []);

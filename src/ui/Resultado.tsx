@@ -7,6 +7,7 @@ import { gerarDocx } from '../export/docx';
 import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
 import { EditorAta, type ManipuladorEditor } from './componentes/EditorAta';
 import { ErroIA, textoErroIA } from './componentes/ErroIA';
+import { Progresso, useProgressoEstimado } from './componentes/Progresso';
 import { useTocadorTrecho } from './componentes/TocadorTrecho';
 import { DadosReuniao, type AlteracaoDados } from './DadosReuniao';
 import { NaoRegistradasLista } from './NaoRegistradasLista';
@@ -31,6 +32,8 @@ export function Resultado({ id }: { id: string }) {
   const atual = useRef<Reuniao | undefined>(undefined);
   const editor = useRef<ManipuladorEditor | undefined>(undefined);
   const regerandoRef = useRef(false);
+  // o Gemini não informa o andamento da redação: estimativa pelo tempo típico
+  const pctRedacao = useProgressoEstimado(fase.tipo === 'redigindo' || regerando, 40);
   const vivo = useRef(true);
   const tocar = useTocadorTrecho(id);
   useEffect(() => () => { vivo.current = false; }, []);
@@ -183,7 +186,12 @@ export function Resultado({ id }: { id: string }) {
     return <ErroIA titulo="Resultado" erro={fase.erro} aoTentar={() => setTentativa((n) => n + 1)} aoPlanoB={irPlanoB} />;
   }
   if (fase.tipo === 'redigindo' || !reuniao?.rascunho) {
-    return <main><h1>Resultado</h1><p role="status">Redigindo a ata…</p></main>;
+    return (
+      <main>
+        <h1>Resultado</h1>
+        <div class="cartao cartao-progresso" role="status"><Progresso estimado pct={pctRedacao} rotulo="Redigindo a ata…" /></div>
+      </main>
+    );
   }
 
   const rascunho = reuniao.rascunho;
@@ -223,7 +231,7 @@ export function Resultado({ id }: { id: string }) {
             <button type="button" class="secundario" onClick={copiarTexto}>Copiar texto</button>
             <button type="button" class="secundario" disabled={regerando} onClick={regenerar}>Regenerar ata</button>
           </div>
-          {regerando && <p role="status">Redigindo a ata…</p>}
+          {regerando && <div class="cartao cartao-progresso" role="status"><Progresso estimado pct={pctRedacao} rotulo="Redigindo a ata…" /></div>}
           <EditorAta key={versao} html={reuniao.ataHtmlEditada ?? montarAtaHtml(reuniao, rascunho)}
             aoMudar={salvarEdicao} aoPronto={(m) => { editor.current = m; }} />
         </section>

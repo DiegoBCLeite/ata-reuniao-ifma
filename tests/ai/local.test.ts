@@ -150,7 +150,7 @@ describe('transcreverLocal', () => {
     await transcreverLocal(r(), cfg, progresso, semSalvar, undefined,
       deps({ chunks: [], antes: (w) => w.onmessage?.({ data: { tipo: 'download', mb: 100.4, totalMb: 560 } }) }));
     expect(progresso).toHaveBeenCalledWith('Transcrevendo neste computador (trecho 1 de 2)…', 0);
-    expect(progresso).toHaveBeenCalledWith('Baixando o modelo (só na primeira vez): 100 de 560 MB…', 0);
+    expect(progresso).toHaveBeenCalledWith('Baixando o modelo (só na primeira vez): 100 de 560 MB…', expect.closeTo((100.4 / 560) * 100, 5));
     expect(progresso).toHaveBeenCalledWith('Transcrevendo neste computador (trecho 2 de 2)…', 50);
   });
 

@@ -203,7 +203,7 @@ describe('Gravacao - sessão, falhas e guarda de estado', () => {
     cleanup();
     render(<Home />);
     expect(await screen.findByText('Encerre a gravação em andamento antes de começar uma nova reunião.')).toBeTruthy();
-    expect((screen.getByText('Nova reunião') as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText('Nova reunião').closest('button')!.disabled).toBe(true);
     cleanup();
     m.obterReuniao.mockResolvedValue({ ...nova(), id: 'r2' });
     render(<Gravacao id="r2" />);

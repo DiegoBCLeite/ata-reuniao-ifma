@@ -201,7 +201,8 @@ export function Gravacao({ id }: { id: string }) {
 
       {fase !== 'pronta' && (
         <>
-          <div class="cronometro" aria-label="Cronômetro">{fmt(seg)}</div>
+          <div class="cronometro" data-fase={fase} aria-label="Cronômetro">{fmt(seg)}</div>
+          <p class="estado-gravacao" data-fase={fase} aria-live="polite">{fase === 'gravando' ? 'Gravando' : 'Pausada'}</p>
           <div class="nivel" role="progressbar" aria-label="Nível do áudio" aria-valuemin={0} aria-valuemax={100}
             aria-valuenow={Math.round(nivel * 100)}>
             <div class="nivel-barra" style={{ width: `${Math.min(100, Math.round(nivel * 100))}%` }} />
