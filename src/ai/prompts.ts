@@ -1,5 +1,6 @@
 import { romano } from '../ata/montarAta';
 import type { Ficha, Pessoa, Transcricao } from '../domain/types';
+import { LIMITE_DEPENDENCIA, SITUACAO_TEXTO, ehConselho, encaminhamentoDe, listaDisciplinas } from '../ata/conselho';
 
 export const NOME_RUIDO = 'Ruído/fala não identificada';
 
@@ -35,6 +36,40 @@ export function formatarTranscricao(t: Transcricao, semNomes = semFalantes(t)): 
     .sort((a, b) => a.inicio - b.inicio)
     .map((s) => `[${formatarTempo(s.inicio)}] ${nomes.get(s.falanteId) ?? s.falanteId}: ${s.texto}`)
     .join('\n');
+}
+
+/** Regras extras do Conselho de Classe Deliberativo (Res. CONEPE/IFMA nº 3/2022); vazio nas demais reuniões. */
+export function regrasConselho(ficha: Ficha): string {
+  if (!ehConselho(ficha)) return '';
+  const semRecurso = ficha.conselho?.semRecurso.filter((s) => s.estudante.trim()) ?? [];
+  const resultado = ficha.conselho?.resultado.filter((r) => r.estudante.trim()) ?? [];
+  const listaSem = semRecurso.length
+    ? semRecurso.map((s) => `  · ${s.estudante} – ${SITUACAO_TEXTO[s.situacao]} – ${listaDisciplinas(s.disciplinas).join('; ') || '(disciplinas não informadas)'}`).join('\n')
+    : '  (não informada)';
+  const quadro = resultado.length
+    ? resultado.map((r) => {
+      const d = listaDisciplinas(r.disciplinas);
+      return `  · ${r.estudante} – reprovado(a) em: ${d.join('; ') || 'nenhuma'} (total ${d.length}) – ${encaminhamentoDe(r)}`;
+    }).join('\n')
+    : '  (não informado)';
+  return `
+
+CONSELHO DE CLASSE DELIBERATIVO (Resolução CONEPE/IFMA nº 3/2022)
+Esta reunião é um Conselho de Classe Final Deliberativo de uma turma, que delibera em grau de recurso sobre a aprovação ou reprovação de estudantes após a recuperação final. O rito é: apresentação dos estudantes reprovados sem recurso ou sem prova final; depois, recurso por recurso e disciplina por disciplina, leitura do recurso pelo coordenador, parecer do(s) professor(es) da disciplina, manifestações (assistência estudantil, NAPNE, docentes) e votação.
+Na discussão:
+- Abra um parágrafo para cada recurso ("Recurso nº 01, do(a) estudante Fulano, nas disciplinas…"), na ordem em que foram tratados.
+- Resuma o pedido do estudante em uma frase; NÃO transcreva a leitura do recurso.
+- Resuma o parecer do docente de cada disciplina e as manifestações, com quem as fez.
+- Sigilo (arts. 7º, VI, e 13, I): NÃO registre detalhes de saúde, deficiência, laudos, situação familiar, social ou financeira do estudante; registre só a conclusão da manifestação (ex.: "a representante do NAPNE manifestou-se favoravelmente, considerando o acompanhamento realizado").
+- Registre cada votação POR DISCIPLINA, com a contagem dita na reunião (votos favoráveis, contrários e abstenções) e o resultado. Se a contagem não for dita, escreva o resultado e [conferir] no lugar dos números; nunca invente números.
+- Use exatamente a expressão "Aprovado(a) em Conselho de Classe" quando o estudante for aprovado na disciplina (art. 17); quando não, "mantida a reprovação".
+- Em caso de empate, o estudante é considerado aprovado, desde que tenha a frequência mínima (art. 17, § 2º). Registre o empate.
+- Os representantes de turma não participam da deliberação nem da votação (art. 15, parágrafo único): se a reunião mencionar a saída ou a abstenção deles, registre.
+Nos encaminhamentos: uma frase por estudante com a situação final (disciplinas em que permanece reprovado e se segue para a série seguinte ou fica retido: até ${LIMITE_DEPENDENCIA} disciplinas reprovadas, segue para a série seguinte cursando-as no próximo ano; mais de ${LIMITE_DEPENDENCIA}, fica retido na mesma série), além das demais providências acordadas.
+Estudantes sem recurso ou sem prova final (informados pelo usuário; a tabela já sai na ata, não a repita):
+${listaSem}
+Quadro de resultado final informado pelo usuário (a tabela já sai na ata; se a transcrição divergir dele, escreva [conferir] no ponto da divergência):
+${quadro}`;
 }
 
 /** Instruções de redação (estilo + filtragem + dados da ficha). Reutilizado pelo pacote do Claude. */
@@ -82,7 +117,7 @@ GUIA DE ESTILO DA DISCUSSÃO
 - Não escreva o fecho ("Nada mais havendo a tratar…"); ele é gerado pelo sistema.
 
 ENCAMINHAMENTOS
-Liste em "encaminhamentos" cada decisão ou providência acordada, em uma frase cada, sem numeração (o sistema numera).
+Liste em "encaminhamentos" cada decisão ou providência acordada, em uma frase cada, sem numeração (o sistema numera).${regrasConselho(ficha)}
 
 REGRAS DE FILTRAGEM (o que não vai para a ata)
 1. Pedido explícito de não registrar: qualquer variação ("não registra isso em ata", "isso fica fora da ata", "off", "não coloca isso", "só entre nós"). Fica de fora o trecho a que o pedido se refere, que pode vir ANTES ou DEPOIS da frase de pedido; infira o escopo. O próprio pedido também não entra. Motivo: "pedido_nao_registrar".

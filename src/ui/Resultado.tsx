@@ -160,7 +160,7 @@ export function Resultado({ id }: { id: string }) {
       ...resto,
       presentes: a.presentes.filter((p) => p.nome.trim()),
       ausentes: a.ausentes.filter((x) => x.pessoa.nome.trim()),
-      ficha: { ...r.ficha, horaInicio: a.horaInicio, horaFim: a.horaFim },
+      ficha: { ...r.ficha, horaInicio: a.horaInicio, horaFim: a.horaFim, ...(a.conselho ? { conselho: a.conselho } : {}) },
     });
     setVersao((v) => v + 1);
   };

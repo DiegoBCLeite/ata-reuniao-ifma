@@ -93,6 +93,51 @@ describe('Ficha', () => {
     expect(g.nome).toBe('Meu grupo');
     expect(g.base.convocados).toEqual([{ nome: 'Ana', funcao: '' }]);
   });
+
+  it('o grupo guarda e reaplica pauta, motivo, nomes citáveis e modelo de ata', async () => {
+    render(<Ficha />);
+    fireEvent.change(screen.getByLabelText('Modelo de ata'), { target: { value: 'conselho-classe' } });
+    await waitFor(() => expect((screen.getByLabelText('Item de pauta 1') as HTMLInputElement).value).toMatch(/^Abertura/));
+    preencher('Motivo da reunião', 'Conselho Final');
+    preencher('Convocado 1 - nome', 'Ana');
+    preencher('Nomes que podem ser citados (um por linha, opcional)', 'Fulano\nBeltrano');
+    preencher('Nome do grupo', 'CC 2º M');
+    fireEvent.click(screen.getByText('Salvar como grupo'));
+    await waitFor(() => expect(db.salvarGrupo).toHaveBeenCalled());
+    const g = db.salvarGrupo.mock.calls[0][0];
+    expect(g.base.tipoReuniao).toBe('conselho-classe');
+    expect(g.base.motivo).toBe('Conselho Final');
+    expect(g.base.nomesCitaveis).toEqual(['Fulano', 'Beltrano']);
+    expect(g.base.pauta.length).toBe(6);
+
+    cleanup();
+    db.listarGrupos.mockResolvedValue([g]);
+    render(<Ficha />);
+    await screen.findByText('CC 2º M');
+    fireEvent.change(screen.getByLabelText('Usar grupo'), { target: { value: g.id } });
+    await waitFor(() => expect((screen.getByLabelText('Motivo da reunião') as HTMLTextAreaElement).value).toBe('Conselho Final'));
+    expect((screen.getByLabelText('Modelo de ata') as HTMLSelectElement).value).toBe('conselho-classe');
+    expect((screen.getByLabelText('Nomes que podem ser citados (um por linha, opcional)') as HTMLTextAreaElement).value).toBe('Fulano\nBeltrano');
+    expect(screen.getByText('Resultado final da deliberação')).toBeTruthy();
+  });
+
+  it('no modelo de conselho, salva os quadros sem linhas vazias', async () => {
+    render(<Ficha />);
+    await waitFor(() => expect((screen.getByLabelText('Sigla') as HTMLInputElement).value).toBe('DE-SJP'));
+    fireEvent.change(screen.getByLabelText('Modelo de ata'), { target: { value: 'conselho-classe' } });
+    preencher('Motivo da reunião', 'Conselho');
+    preencher('Convocado 1 - nome', 'Ana');
+    preencher('Convocado 2 - nome', 'Bruno');
+    fireEvent.click(screen.getByText('Adicionar estudante ao resultado'));
+    fireEvent.click(screen.getByText('Adicionar estudante ao resultado'));
+    preencher('Resultado 1 - estudante', 'Aluna');
+    preencher('Resultado 1 - disciplinas reprovadas', 'Física I; Matemática I');
+    fireEvent.click(screen.getByText('Salvar e ir para gravação'));
+    await waitFor(() => expect(db.salvarReuniao).toHaveBeenCalled());
+    const r = db.salvarReuniao.mock.calls[0][0];
+    expect(r.ficha.tipoReuniao).toBe('conselho-classe');
+    expect(r.ficha.conselho).toEqual({ semRecurso: [], resultado: [{ estudante: 'Aluna', disciplinas: 'Física I; Matemática I' }] });
+  });
 });
 
 describe('validarFicha - secretário', () => {

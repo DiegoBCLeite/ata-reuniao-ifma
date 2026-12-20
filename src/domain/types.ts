@@ -1,4 +1,10 @@
 export type Pessoa = { nome: string; funcao: string; identificador?: string };
+export type TipoReuniao = 'geral' | 'conselho-classe';
+/** Estudante reprovado sem recurso ou sem prova final (apresentado pelo coordenador antes dos recursos). */
+export type EstudanteSemRecurso = { estudante: string; situacao: 'sem-recurso' | 'sem-prova-final'; disciplinas: string };
+/** Linha do quadro de resultado final: as disciplinas em que o estudante permanece reprovado após as votações. */
+export type ResultadoEstudante = { estudante: string; /** separadas por ponto e vírgula ou vírgula */ disciplinas: string; encaminhamento?: string };
+export type DadosConselho = { semRecurso: EstudanteSemRecurso[]; resultado: ResultadoEstudante[] };
 export type Ficha = {
   setor: string; sigla: string;
   identificacao: { tipo: 'ata' | 'documento'; numero: string };   // "6/2026" | "13885"
@@ -7,6 +13,9 @@ export type Ficha = {
   motivo: string; presidente: Pessoa; secretario: Pessoa;
   convocados: Pessoa[]; pauta: string[]; nomesCitaveis: string[];
   opcoes: { incluirAusencias: boolean; discussaoEncaminhamentosJuntos: boolean };
+  /** Ausente = 'geral'. 'conselho-classe' acrescenta as regras da Res. CONEPE/IFMA 3/2022 ao prompt e os quadros à ata. */
+  tipoReuniao?: TipoReuniao;
+  conselho?: DadosConselho;
 };
 export type OpcaoTranscricao = 'gemini' | 'groq' | 'local';
 export type ModeloLocal = 'turbo-leve' | 'turbo';

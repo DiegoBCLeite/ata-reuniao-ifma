@@ -40,6 +40,20 @@ O app usa dois serviços de IA. Cada um pede uma "chave", que é como uma senha 
 
 O áudio é salvo em blocos a cada 30 segundos, então um problema no meio da reunião não perde o que já foi gravado.
 
+### Grupos
+
+**Salvar como grupo** guarda setor, sigla, local, presidente, secretário(a), convocados, modalidade, motivo, pauta, nomes citáveis, opções e o modelo de ata. Para reuniões que se repetem (por exemplo, um grupo por turma), basta escolher o grupo e ajustar o que mudou.
+
+### Conselho de Classe Deliberativo
+
+Em **Modelo de ata**, escolha **Conselho de Classe Deliberativo** (uma reunião e uma ata por turma). O app:
+
+- começa com a pauta-modelo, à qual você acrescenta um item por recurso;
+- pede a lista de **estudantes sem recurso ou sem prova final** e o **resultado final da deliberação** (disciplinas em que cada estudante continua reprovado; até 3 segue para a série seguinte, mais de 3 fica retido; o encaminhamento pode ser reescrito). Os dois quadros podem ser corrigidos depois em **Dados da reunião**;
+- acrescenta à redação as regras da Resolução CONEPE/IFMA nº 3/2022: um parágrafo por recurso, votação por disciplina com contagem, "Aprovado(a) em Conselho de Classe", empate favorável ao estudante, representantes de turma sem voto e sigilo sobre dados sensíveis.
+
+Para o app reconhecer quem fala, faça uma rodada de apresentação no início, chame cada pessoa pelo nome e anuncie em voz alta o resultado de cada votação.
+
 ### Opções de transcrição
 
 Em **Configuração → Transcrição padrão** você escolhe a opção que vem marcada. Ao transcrever uma reunião, ela pode ser trocada só para aquela reunião.
