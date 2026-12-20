@@ -1,5 +1,6 @@
 import type { Reuniao, Rascunho, Pessoa } from '../domain/types';
 import { dataPorExtenso, horaPorExtenso } from '../domain/extenso';
+import { SITUACAO_TEXTO, ehConselho, encaminhamentoDe, listaDisciplinas } from './conselho';
 
 /** Blocos intermediários: o mesmo conteúdo é renderizado em HTML e em texto. */
 type Trecho = { negrito?: boolean; texto: string };
@@ -106,6 +107,17 @@ function blocos(r: Reuniao, rasc: Rascunho): Bloco[] {
   titulo(`${n++}) PAUTA`);
   linha([{ texto: listaRomana(f.pauta) }], { justificado: true });
 
+  const conselho = ehConselho(f) ? f.conselho : undefined;
+  const semRecurso = conselho?.semRecurso.filter((s) => s.estudante.trim()) ?? [];
+  if (semRecurso.length) {
+    titulo(`${n++}) ESTUDANTES SEM RECURSO OU SEM PROVA FINAL`);
+    out.push({
+      tipo: 'tabela',
+      cabecalho: ['Nº', 'Estudante', 'Situação', 'Disciplinas'],
+      linhas: semRecurso.map((s, i) => [numero(i), s.estudante, SITUACAO_TEXTO[s.situacao], listaDisciplinas(s.disciplinas).join('; ')]),
+    });
+  }
+
   const paragrafos = rasc.discussao.split(/\n{2,}/).map(s => s.trim()).filter(Boolean);
   // a abertura entra no mesmo parágrafo que o início da discussão, como nas atas reais
   const primeiro = paragrafos.length ? semAberturaDaIA(paragrafos[0]) : '';
@@ -119,6 +131,19 @@ function blocos(r: Reuniao, rasc: Rascunho): Bloco[] {
     paragrafos.forEach(p => linha([{ texto: p }], { justificado: true }));
     titulo(`${n++}) ENCAMINHAMENTOS`);
     if (rasc.encaminhamentos.length) linha([{ texto: listaRomana(rasc.encaminhamentos) }], { justificado: true });
+  }
+
+  const resultado = conselho?.resultado.filter((r) => r.estudante.trim()) ?? [];
+  if (resultado.length) {
+    titulo(`${n++}) RESULTADO FINAL DA DELIBERAÇÃO`);
+    out.push({
+      tipo: 'tabela',
+      cabecalho: ['Nº', 'Estudante', 'Disciplinas reprovadas', 'Total', 'Encaminhamento'],
+      linhas: resultado.map((r, i) => {
+        const d = listaDisciplinas(r.disciplinas);
+        return [numero(i), r.estudante, d.length ? d.join('; ') : 'Nenhuma', String(d.length), encaminhamentoDe(r)];
+      }),
+    });
   }
 
   const hora = f.horaFim ? horaPorExtenso(f.horaFim) : '[conferir]';

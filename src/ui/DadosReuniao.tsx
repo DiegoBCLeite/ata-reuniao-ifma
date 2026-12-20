@@ -1,7 +1,9 @@
 import { useState } from 'preact/hooks';
-import type { Ausente, Pessoa, Reuniao } from '../domain/types';
+import type { Ausente, DadosConselho, Pessoa, Reuniao } from '../domain/types';
+import { conselhoVazio, ehConselho, limparConselho } from '../ata/conselho';
+import { ListaResultado, ListaSemRecurso } from './componentes/Conselho';
 
-export type AlteracaoDados = { presentes: Pessoa[]; ausentes: Ausente[]; horaInicio?: string; horaFim?: string };
+export type AlteracaoDados = { presentes: Pessoa[]; ausentes: Ausente[]; horaInicio?: string; horaFim?: string; conselho?: DadosConselho };
 const val = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
 /** Seção recolhível para corrigir horários, presentes e ausentes. Só altera a reunião ao aplicar. */
@@ -12,6 +14,8 @@ export function DadosReuniao({ reuniao, aoAplicar, desabilitado }: {
   const [ausentes, setAusentes] = useState<Ausente[]>(reuniao.ausentes);
   const [horaInicio, setHoraInicio] = useState(reuniao.ficha.horaInicio ?? '');
   const [horaFim, setHoraFim] = useState(reuniao.ficha.horaFim ?? '');
+  const conselhoAtivo = ehConselho(reuniao.ficha);
+  const [conselho, setConselho] = useState<DadosConselho>(reuniao.ficha.conselho ?? conselhoVazio());
 
   const mudouPresente = (i: number, p: Partial<Pessoa>) => setPresentes(presentes.map((x, j) => (j === i ? { ...x, ...p } : x)));
   const mudouAusente = (i: number, a: Partial<Ausente> & { nome?: string }) =>
@@ -24,7 +28,7 @@ export function DadosReuniao({ reuniao, aoAplicar, desabilitado }: {
   return (
     <details class="dados-reuniao">
       <summary>Dados da reunião</summary>
-      <p class="dica">Corrija horários, presentes e ausentes. Ao aplicar, o texto da ata é refeito.</p>
+      <p class="dica">Corrija horários, presentes e ausentes{conselhoAtivo ? ' e os quadros do conselho' : ''}. Ao aplicar, o texto da ata é refeito.</p>
       <div class="linha">
         <label class="campo"><span>Horário inicial</span>
           <input type="time" value={horaInicio} onInput={(e) => setHoraInicio(val(e))} /></label>
@@ -59,9 +63,17 @@ export function DadosReuniao({ reuniao, aoAplicar, desabilitado }: {
           onClick={() => setAusentes([...ausentes, { pessoa: { nome: '', funcao: '' }, motivo: 'Ausente' }])}>Adicionar ausente</button>
       </fieldset>
 
+      {conselhoAtivo && (
+        <>
+          <ListaSemRecurso lista={conselho.semRecurso} aoMudar={(l) => setConselho({ ...conselho, semRecurso: l })} />
+          <ListaResultado lista={conselho.resultado} aoMudar={(l) => setConselho({ ...conselho, resultado: l })} />
+        </>
+      )}
+
       <button type="button" class="primario" disabled={desabilitado}
         title={desabilitado ? 'Aguarde a ata ser regenerada.' : undefined} onClick={() => aoAplicar({
         presentes, ausentes, horaInicio: horaInicio || undefined, horaFim: horaFim || undefined,
+        ...(conselhoAtivo ? { conselho: limparConselho(conselho) } : {}),
       })}>Aplicar alterações</button>
     </details>
   );

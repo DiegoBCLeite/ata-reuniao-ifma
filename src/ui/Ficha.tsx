@@ -3,6 +3,8 @@ import type { Ficha as FichaT, Grupo, Pessoa, Reuniao } from '../domain/types';
 import { listarGrupos, obterConfig, salvarGrupo, salvarReuniao } from '../storage/db';
 import { AreaTexto, Campo } from './componentes/Campo';
 import { CampoPessoa, ListaConvocados, ListaPauta } from './componentes/Pessoa';
+import { ListaResultado, ListaSemRecurso } from './componentes/Conselho';
+import { PAUTA_CONSELHO, conselhoVazio, ehConselho, limparConselho } from '../ata/conselho';
 import { navegar } from './router';
 
 const vazia = (): Pessoa => ({ nome: '', funcao: '' });
@@ -63,7 +65,14 @@ export function Ficha() {
       setor: b.setor ?? a.setor, sigla: b.sigla ?? a.sigla, local: b.local ?? a.local,
       presidente: b.presidente ?? a.presidente, secretario: b.secretario ?? a.secretario,
       convocados: b.convocados ? b.convocados.map((c) => ({ ...c })) : a.convocados,
+      modalidade: b.modalidade ?? a.modalidade,
+      motivo: b.motivo ?? a.motivo,
+      pauta: b.pauta?.length ? [...b.pauta] : a.pauta,
+      opcoes: b.opcoes ? { ...b.opcoes } : a.opcoes,
+      tipoReuniao: b.tipoReuniao ?? a.tipoReuniao,
+      conselho: b.tipoReuniao === 'conselho-classe' && !a.conselho ? conselhoVazio() : a.conselho,
     }));
+    if (b.nomesCitaveis?.length) setCitaveis(b.nomesCitaveis.join('\n'));
   };
 
   const salvarComoGrupo = async () => {
@@ -73,6 +82,10 @@ export function Ficha() {
       base: {
         setor: f.setor, sigla: f.sigla, local: f.local, presidente: f.presidente, secretario: f.secretario,
         convocados: f.convocados.filter((c) => c.nome.trim()),
+        modalidade: f.modalidade, motivo: f.motivo, opcoes: { ...f.opcoes },
+        pauta: f.pauta.map((p) => p.trim()).filter(Boolean),
+        nomesCitaveis: citaveis.split('\n').map((n) => n.trim()).filter(Boolean),
+        tipoReuniao: f.tipoReuniao ?? 'geral',
       },
     };
     await salvarGrupo(g);
@@ -87,7 +100,9 @@ export function Ficha() {
       convocados: f.convocados.filter((c) => c.nome.trim()),
       pauta: f.pauta.map((p) => p.trim()).filter(Boolean),
       nomesCitaveis: citaveis.split('\n').map((n) => n.trim()).filter(Boolean),
+      conselho: ehConselho(f) ? limparConselho(f.conselho ?? conselhoVazio()) : undefined,
     };
+    if (!ficha.conselho) delete ficha.conselho;
     const e = validarFicha(ficha);
     setErros(e);
     if (e.length) return;
@@ -100,6 +115,15 @@ export function Ficha() {
   };
 
   const sel = (e: Event) => (e.currentTarget as HTMLSelectElement).value;
+
+  const mudarTipo = (tipo: NonNullable<FichaT['tipoReuniao']>) => setF((a) => ({
+    ...a,
+    tipoReuniao: tipo,
+    conselho: tipo === 'conselho-classe' ? (a.conselho ?? conselhoVazio()) : a.conselho,
+    // pauta ainda vazia: começa pela pauta-modelo do conselho
+    pauta: tipo === 'conselho-classe' && !a.pauta.some((p) => p.trim()) ? [...PAUTA_CONSELHO] : a.pauta,
+  }));
+  const conselho = f.conselho ?? conselhoVazio();
   const chk = (e: Event) => (e.currentTarget as HTMLInputElement).checked;
 
   return (
@@ -113,6 +137,12 @@ export function Ficha() {
           </select>
         </label>
       )}
+      <label class="campo"><span>Modelo de ata</span>
+        <select value={f.tipoReuniao ?? 'geral'} onChange={(e) => mudarTipo(sel(e) as NonNullable<FichaT['tipoReuniao']>)}>
+          <option value="geral">Reunião geral</option>
+          <option value="conselho-classe">Conselho de Classe Deliberativo</option>
+        </select>
+      </label>
       <Campo rotulo="Setor" valor={f.setor} aoMudar={(v) => mudar({ setor: v })} />
       <Campo rotulo="Sigla" valor={f.sigla} aoMudar={(v) => mudar({ sigla: v })} />
       <label class="campo"><span>Identificação</span>
@@ -140,6 +170,12 @@ export function Ficha() {
       <CampoPessoa titulo="Secretário(a)" pessoa={f.secretario} aoMudar={(p) => mudar({ secretario: p })} />
       <ListaConvocados lista={f.convocados} aoMudar={(l) => mudar({ convocados: l })} />
       <ListaPauta itens={f.pauta} aoMudar={(l) => mudar({ pauta: l })} />
+      {ehConselho(f) && (
+        <>
+          <ListaSemRecurso lista={conselho.semRecurso} aoMudar={(l) => mudar({ conselho: { ...conselho, semRecurso: l } })} />
+          <ListaResultado lista={conselho.resultado} aoMudar={(l) => mudar({ conselho: { ...conselho, resultado: l } })} />
+        </>
+      )}
       <AreaTexto rotulo="Nomes que podem ser citados (um por linha, opcional)" valor={citaveis} aoMudar={setCitaveis} linhas={4} />
       <label class="marcar">
         <input type="checkbox" checked={f.opcoes.incluirAusencias}

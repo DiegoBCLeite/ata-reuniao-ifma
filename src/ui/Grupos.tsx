@@ -18,7 +18,7 @@ export function Grupos() {
         {grupos.map((g) => (
           <li key={g.id}>
             <strong>{g.nome}</strong>
-            <span class="dica">{g.base.convocados?.length ?? 0} convocados</span>
+            <span class="dica">{g.base.convocados?.length ?? 0} convocados{g.base.pauta?.length ? ` · ${g.base.pauta.length} itens de pauta` : ''}{g.base.tipoReuniao === 'conselho-classe' ? ' · Conselho de Classe' : ''}</span>
             <button type="button" class="secundario" aria-label={`Excluir grupo ${g.nome}`} onClick={() => excluir(g)}>
               Excluir
             </button>
