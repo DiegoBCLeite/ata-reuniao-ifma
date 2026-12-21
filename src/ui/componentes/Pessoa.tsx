@@ -1,4 +1,5 @@
 import type { Pessoa } from '../../domain/types';
+import { EscolherServidor, SelecaoServidores } from './Servidores';
 
 const val = (e: Event) => (e.currentTarget as HTMLInputElement).value;
 
@@ -6,6 +7,7 @@ export function CampoPessoa({ titulo, pessoa, aoMudar }: { titulo: string; pesso
   return (
     <fieldset>
       <legend>{titulo}</legend>
+      <EscolherServidor rotulo={`${titulo} - escolher servidor`} aoEscolher={(p) => aoMudar({ ...pessoa, ...p })} />
       <label class="campo"><span>{titulo} - nome</span>
         <input value={pessoa.nome} onInput={(e) => aoMudar({ ...pessoa, nome: val(e) })} />
       </label>
@@ -21,6 +23,7 @@ export function ListaConvocados({ lista, aoMudar }: { lista: Pessoa[]; aoMudar(l
   return (
     <fieldset>
       <legend>Convocados</legend>
+      <SelecaoServidores lista={lista} aoMudar={aoMudar} />
       {lista.map((p, i) => (
         <div class="linha-pessoa" key={i}>
           <input aria-label={`Convocado ${i + 1} - nome`} placeholder="Nome" value={p.nome}

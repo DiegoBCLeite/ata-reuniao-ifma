@@ -28,6 +28,15 @@ export const SITUACAO_TEXTO = {
   'sem-prova-final': 'Sem prova final (reprovado por falta)',
 } as const;
 
+/**
+ * Motivo proposto para o Conselho de Classe Final Deliberativo (Res. CONEPE/IFMA nº 3/2022: o conselho delibera,
+ * em grau de recurso, sobre a aprovação ou reprovação dos estudantes após a recuperação final). O usuário completa turma e curso.
+ */
+export const MOTIVO_CONSELHO =
+  'Reunião do Conselho de Classe Final Deliberativo da turma [turma], do Curso Técnico em [curso] Integrado ao Ensino Médio, ' +
+  'para deliberar, em grau de recurso, sobre a aprovação ou a reprovação dos estudantes após a recuperação final, ' +
+  'nos termos da Resolução CONEPE/IFMA nº 3/2022.';
+
 /** Pauta-modelo do Conselho de Classe Deliberativo; os itens de recurso são acrescentados pelo usuário. */
 export const PAUTA_CONSELHO = [
   'Abertura, verificação do quórum e escolha do(a) secretário(a)',
