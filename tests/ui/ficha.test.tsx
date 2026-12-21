@@ -160,7 +160,7 @@ describe('Ficha: servidores do campus e motivo do conselho', () => {
     const caixa = screen.getByLabelText(/Nilma Silva Rego/) as HTMLInputElement;
     fireEvent.click(caixa);
     await waitFor(() => expect((screen.getByLabelText('Convocado 1 - nome') as HTMLInputElement).value).toBe('Nilma Silva Rego'));
-    expect((screen.getByLabelText('Convocado 1 - SIAPE/Matrícula') as HTMLInputElement).value).toBe('1871713');
+    expect((screen.getByLabelText('Convocado 1 - SIAPE/Matrícula') as HTMLInputElement).value).toBe('');
     fireEvent.click(screen.getByLabelText(/Nilma Silva Rego/));
     await waitFor(() => expect(screen.queryByDisplayValue('Nilma Silva Rego')).toBeNull());
   });

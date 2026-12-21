@@ -24,6 +24,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.clearAllMocks(); });
 
 describe('Config', () => {
+  it('mostra o passo a passo da chave do Gemini aberto quando não há chave, e ele não fecha ao digitar', async () => {
+    const { container } = render(<Config />);
+    const campo = await screen.findByLabelText('Chave do Gemini');
+    const tutorial = container.querySelector('details.tutorial') as HTMLDetailsElement;
+    expect(tutorial.open).toBe(true);
+    expect(screen.getByRole('link', { name: 'aistudio.google.com/apikey' }).getAttribute('href')).toBe('https://aistudio.google.com/apikey');
+    fireEvent.input(campo, { target: { value: 'k1' } });
+    expect(tutorial.open).toBe(true);
+  });
+
+  it('com a chave já salva, o passo a passo começa fechado', async () => {
+    db.obterConfig.mockResolvedValue({ geminiKey: 'k', modeloTranscricao: 'a', modeloRedacao: 'b', modeloWhisper: 'c', padroes: {} });
+    const { container } = render(<Config />);
+    await screen.findByLabelText('Chave do Gemini');
+    expect((container.querySelector('details.tutorial') as HTMLDetailsElement).open).toBe(false);
+  });
+
   it('chaves são campos de senha com mostrar/ocultar e modelos vêm preenchidos', async () => {
     render(<Config />);
     const chave = (await screen.findByLabelText('Chave do Gemini')) as HTMLInputElement;

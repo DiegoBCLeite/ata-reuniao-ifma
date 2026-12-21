@@ -9,7 +9,7 @@ const GRUPOS: { rotulo: string; categoria: Servidor['categoria'] }[] = [
 
 const mesmoNome = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Lista suspensa para escolher um servidor; preenche nome, função e matrícula. */
+/** Lista suspensa para escolher um servidor; preenche nome e função. */
 export function EscolherServidor({ rotulo, aoEscolher }: { rotulo: string; aoEscolher(p: Pessoa): void }) {
   return (
     <label class="campo"><span>{rotulo}</span>
@@ -45,7 +45,7 @@ export function SelecaoServidores({ lista, aoMudar }: { lista: Pessoa[]; aoMudar
     <details class="selecao-servidores">
       <summary>Selecionar servidores do campus</summary>
       <label class="campo"><span>Buscar servidor</span>
-        <input type="search" placeholder="Nome, cargo, área ou matrícula" value={busca}
+        <input type="search" placeholder="Nome, cargo ou área" value={busca}
           onInput={(e) => setBusca((e.currentTarget as HTMLInputElement).value)} />
       </label>
       {GRUPOS.map((g) => {
