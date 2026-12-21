@@ -7,6 +7,7 @@ import { Campo } from './componentes/Campo';
 import { CampoSecreto } from './componentes/CampoSecreto';
 import { EscolhaTranscricao } from './componentes/EscolhaTranscricao';
 import { SecaoSync } from './componentes/Sincronizacao';
+import { TutorialGemini } from './componentes/TutorialGemini';
 
 export function Config() {
   const [cfg, setCfg] = useState<ConfigT | undefined>();
@@ -25,6 +26,7 @@ export function Config() {
     <main>
       <h1>Configuração</h1>
       <p class="dica">As chaves ficam salvas só neste aparelho.</p>
+      <TutorialGemini aberto={!cfg.geminiKey} />
       <CampoSecreto rotulo="Chave do Gemini" valor={cfg.geminiKey ?? ''} aoMudar={(v) => mudar({ geminiKey: v })} />
       <CampoSecreto rotulo="Chave da Groq" valor={cfg.groqKey ?? ''} aoMudar={(v) => mudar({ groqKey: v })} />
       <h2>Transcrição</h2>

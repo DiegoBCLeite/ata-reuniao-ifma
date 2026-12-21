@@ -380,3 +380,11 @@ main > a[href='#/']:only-of-type, main > p > a[href='#/']:only-child { display: 
 .grupo-servidores-titulo { font-weight: 700; font-size: .88rem; margin: 8px 0 4px; position: sticky; top: 0; background: var(--papel); }
 .marcar.servidor { margin: 2px 0; min-height: 36px; }
 .marcar.servidor small { display: block; color: var(--tinta-2); font-size: .8rem; }
+
+/* ================= Tutorial da chave do Gemini ================= */
+.tutorial { margin: 8px 0 16px; border: 1px solid var(--linha); border-radius: var(--raio-p); padding: 10px 14px; background: var(--verde-nevoa); }
+.tutorial > summary { cursor: pointer; font-weight: 600; color: var(--verde-tinta); min-height: 32px; display: list-item; }
+.tutorial ol, .tutorial ul { padding-left: 1.3em; margin: 8px 0; }
+.tutorial li { margin: 6px 0; line-height: 1.5; }
+.tutorial a { color: var(--verde-tinta); }
+.tutorial-titulo { font-weight: 700; font-size: .9rem; margin: 12px 0 4px; }
