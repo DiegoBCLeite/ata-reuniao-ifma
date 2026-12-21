@@ -5,11 +5,14 @@ const RETIRADOS = ['Cynara Barros de Morais', 'Elissandro Tavares da Silva', 'Lu
   'Mayara Leal Reis Fernandes', 'Samuel Filgueiras Rodrigues', 'Samuel Saraiva Gomes Barroso'];
 
 describe('servidores do campus', () => {
-  it('tem 56 docentes e 32 TAEs, sem os retirados e sem matrícula repetida', () => {
-    expect(SERVIDORES.filter((s) => s.categoria === 'docente')).toHaveLength(56);
+  it('tem 58 docentes e 32 TAEs, sem os retirados e sem matrícula repetida', () => {
+    expect(SERVIDORES.filter((s) => s.categoria === 'docente')).toHaveLength(58);
     expect(SERVIDORES.filter((s) => s.categoria === 'tae')).toHaveLength(32);
     for (const n of RETIRADOS) expect(servidorPorNome(n)).toBeUndefined();
-    expect(new Set(SERVIDORES.map((s) => s.matricula)).size).toBe(SERVIDORES.length);
+    const mats = SERVIDORES.map((s) => s.matricula).filter(Boolean);
+    expect(new Set(mats).size).toBe(mats.length);
+    expect(new Set(SERVIDORES.map((s) => s.nome)).size).toBe(SERVIDORES.length);
+    expect(SERVIDORES.filter((s) => s.categoria === 'docente' && !s.area)).toEqual([]);
   });
 
   it('TAE ligado ao ensino traz o cargo; os demais, técnico administrativo', () => {
@@ -23,10 +26,11 @@ describe('servidores do campus', () => {
     expect(funcaoDoServidor({ nome: 'X', matricula: '1', categoria: 'docente', area: 'Química' })).toBe('Docente - Química');
   });
 
-  it('docentes trazem a área da planilha de demanda 2027.1; afastados ficam só "Docente"', () => {
+  it('docentes trazem a área da planilha de demanda 2027.1; com as correções do usuário', () => {
     expect(funcaoDoServidor(servidorPorNome('Diego Botelho Campelo Leite')!)).toBe('Docente - Química');
     expect(funcaoDoServidor(servidorPorNome('Julia Cerutti Dal Bosco')!)).toBe('Docente - Português / Inglês');
-    expect(funcaoDoServidor(servidorPorNome('Diego Grosmann')!)).toBe('Docente');
+    expect(funcaoDoServidor(servidorPorNome('Diego Grosmann')!)).toBe('Docente - Informática');
+    expect(pessoaDoServidor(servidorPorNome('Pedro Henrique Santana de Amorim')!)).toEqual({ nome: 'Pedro Henrique Santana de Amorim', funcao: 'Docente - Informática' });
   });
 
   it('pessoa leva nome, função e matrícula; a busca ignora acentos', () => {

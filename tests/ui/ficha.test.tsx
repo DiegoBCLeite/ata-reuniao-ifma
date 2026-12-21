@@ -150,7 +150,7 @@ describe('validarFicha - secretário', () => {
 describe('Ficha: servidores do campus e motivo do conselho', () => {
   it('escolher o presidente na lista preenche nome e função', async () => {
     render(<Ficha />);
-    fireEvent.change(screen.getByLabelText('Presidente - escolher servidor'), { target: { value: '1871713' } });
+    fireEvent.change(screen.getByLabelText('Presidente - escolher servidor'), { target: { value: 'Nilma Silva Rego' } });
     await waitFor(() => expect((screen.getByLabelText('Presidente - nome') as HTMLInputElement).value).toBe('Nilma Silva Rego'));
     expect((screen.getByLabelText('Presidente - função') as HTMLInputElement).value).toBe('Assistente Social');
   });

@@ -42,7 +42,7 @@ O áudio é salvo em blocos a cada 30 segundos, então um problema no meio da re
 
 ### Servidores do campus
 
-Em **Presidente** e **Secretário(a)**, a lista **escolher servidor** preenche nome e função de uma vez. Em **Convocados**, abra **Selecionar servidores do campus**, busque por nome, cargo ou matrícula e marque quem foi convocado: cada marcado entra com nome, função e matrícula (desmarcar retira). A lista vem das relações de docentes e TAEs do SUAP (25/11/2026), em `src/domain/servidores.ts`. Docentes aparecem como "Docente - área", com a área da planilha "Demanda 2027.1 - C.H" (afastados ficam só "Docente"); TAEs ligados ao ensino, com o cargo; os demais, como "Técnico(a) Administrativo(a)".
+Em **Presidente** e **Secretário(a)**, a lista **escolher servidor** preenche nome e função de uma vez. Em **Convocados**, abra **Selecionar servidores do campus**, busque por nome, cargo ou matrícula e marque quem foi convocado: cada marcado entra com nome, função e matrícula (desmarcar retira). A lista vem das relações de docentes e TAEs do SUAP (25/11/2026), em `src/domain/servidores.ts`. Docentes aparecem como "Docente - área", com a área da planilha "Demanda 2027.1 - C.H"; TAEs ligados ao ensino, com o cargo; os demais, como "Técnico(a) Administrativo(a)".
 
 ### Grupos
 
