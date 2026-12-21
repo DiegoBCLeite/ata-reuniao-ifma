@@ -23,6 +23,12 @@ describe('servidores do campus', () => {
     expect(funcaoDoServidor({ nome: 'X', matricula: '1', categoria: 'docente', area: 'Química' })).toBe('Docente - Química');
   });
 
+  it('docentes trazem a área da planilha de demanda 2027.1; afastados ficam só "Docente"', () => {
+    expect(funcaoDoServidor(servidorPorNome('Diego Botelho Campelo Leite')!)).toBe('Docente - Química');
+    expect(funcaoDoServidor(servidorPorNome('Julia Cerutti Dal Bosco')!)).toBe('Docente - Português / Inglês');
+    expect(funcaoDoServidor(servidorPorNome('Diego Grosmann')!)).toBe('Docente');
+  });
+
   it('pessoa leva nome, função e matrícula; a busca ignora acentos', () => {
     expect(pessoaDoServidor(servidorPorNome('Nilma Silva Rego')!)).toEqual({ nome: 'Nilma Silva Rego', funcao: 'Assistente Social', identificador: '1871713' });
     expect(filtrarServidores('psicólogo').map((s) => s.nome)).toEqual(['Aluizio Jose Goncalves de Sousa']);
