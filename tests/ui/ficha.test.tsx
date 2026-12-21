@@ -146,3 +146,30 @@ describe('validarFicha - secretário', () => {
     expect(validarFicha({ ...f, secretario: { nome: 'Sec', funcao: '' } })).toEqual([]);
   });
 });
+
+describe('Ficha: servidores do campus e motivo do conselho', () => {
+  it('escolher o presidente na lista preenche nome e função', async () => {
+    render(<Ficha />);
+    fireEvent.change(screen.getByLabelText('Presidente - escolher servidor'), { target: { value: 'Nilma Silva Rego' } });
+    await waitFor(() => expect((screen.getByLabelText('Presidente - nome') as HTMLInputElement).value).toBe('Nilma Silva Rego'));
+    expect((screen.getByLabelText('Presidente - função') as HTMLInputElement).value).toBe('Assistente Social');
+  });
+
+  it('marcar um servidor ocupa a primeira linha vazia de convocados e desmarcar o retira', async () => {
+    render(<Ficha />);
+    const caixa = screen.getByLabelText(/Nilma Silva Rego/) as HTMLInputElement;
+    fireEvent.click(caixa);
+    await waitFor(() => expect((screen.getByLabelText('Convocado 1 - nome') as HTMLInputElement).value).toBe('Nilma Silva Rego'));
+    expect((screen.getByLabelText('Convocado 1 - SIAPE/Matrícula') as HTMLInputElement).value).toBe('1871713');
+    fireEvent.click(screen.getByLabelText(/Nilma Silva Rego/));
+    await waitFor(() => expect(screen.queryByDisplayValue('Nilma Silva Rego')).toBeNull());
+  });
+
+  it('o modelo de conselho propõe o motivo e exige trocar [turma] e [curso]', async () => {
+    render(<Ficha />);
+    fireEvent.change(screen.getByLabelText('Modelo de ata'), { target: { value: 'conselho-classe' } });
+    await waitFor(() => expect((screen.getByLabelText('Motivo da reunião') as HTMLTextAreaElement).value).toContain('Resolução CONEPE/IFMA nº 3/2022'));
+    fireEvent.click(screen.getByText('Salvar e ir para gravação'));
+    expect(await screen.findByText('Troque [turma] e [curso] no motivo da reunião')).toBeTruthy();
+  });
+});

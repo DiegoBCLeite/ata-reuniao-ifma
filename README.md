@@ -40,6 +40,10 @@ O app usa dois serviços de IA. Cada um pede uma "chave", que é como uma senha 
 
 O áudio é salvo em blocos a cada 30 segundos, então um problema no meio da reunião não perde o que já foi gravado.
 
+### Servidores do campus
+
+Em **Presidente** e **Secretário(a)**, a lista **escolher servidor** preenche nome e função de uma vez. Em **Convocados**, abra **Selecionar servidores do campus**, busque por nome, cargo ou matrícula e marque quem foi convocado: cada marcado entra com nome, função e matrícula (desmarcar retira). A lista vem das relações de docentes e TAEs do SUAP (25/11/2026), em `src/domain/servidores.ts`. Docentes aparecem como "Docente - área", com a área da planilha "Demanda 2027.1 - C.H"; TAEs ligados ao ensino, com o cargo; os demais, como "Técnico(a) Administrativo(a)".
+
 ### Grupos
 
 **Salvar como grupo** guarda setor, sigla, local, presidente, secretário(a), convocados, modalidade, motivo, pauta, nomes citáveis, opções e o modelo de ata. Para reuniões que se repetem (por exemplo, um grupo por turma), basta escolher o grupo e ajustar o que mudou.
@@ -48,6 +52,7 @@ O áudio é salvo em blocos a cada 30 segundos, então um problema no meio da re
 
 Em **Modelo de ata**, escolha **Conselho de Classe Deliberativo** (uma reunião e uma ata por turma). Não é preciso informar recursos, estudantes nem disciplinas antes de gravar: a IA identifica tudo na transcrição. O app:
 
+- começa com o motivo proposto (Conselho de Classe Final Deliberativo, em grau de recurso, após a recuperação final, nos termos da Resolução CONEPE/IFMA nº 3/2022); troque **[turma]** e **[curso]** antes de salvar;
 - começa com a pauta-modelo do rito;
 - monta, a partir da transcrição, os quadros **Estudantes sem recurso ou sem prova final** e **Resultado final da deliberação** (disciplinas em que cada estudante continua reprovado; até 3 segue para a série seguinte, mais de 3 fica retido). Se precisar, corrija os quadros em **Dados da reunião**: a correção prevalece nas próximas redações;
 - redige com as regras da Resolução CONEPE/IFMA nº 3/2022: um parágrafo por recurso, votação por disciplina com contagem, "Aprovado(a) em Conselho de Classe", empate favorável ao estudante, representantes de turma sem voto e sigilo sobre dados sensíveis.

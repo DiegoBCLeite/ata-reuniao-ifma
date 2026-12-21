@@ -3,7 +3,7 @@ import type { Ficha as FichaT, Grupo, Pessoa, Reuniao } from '../domain/types';
 import { listarGrupos, obterConfig, salvarGrupo, salvarReuniao } from '../storage/db';
 import { AreaTexto, Campo } from './componentes/Campo';
 import { CampoPessoa, ListaConvocados, ListaPauta } from './componentes/Pessoa';
-import { PAUTA_CONSELHO } from '../ata/conselho';
+import { MOTIVO_CONSELHO, PAUTA_CONSELHO } from '../ata/conselho';
 import { navegar } from './router';
 
 const vazia = (): Pessoa => ({ nome: '', funcao: '' });
@@ -25,6 +25,7 @@ export function fichaInicial(): FichaT {
 export function validarFicha(f: FichaT): string[] {
   const erros: string[] = [];
   if (!f.motivo.trim()) erros.push('Informe o motivo da reunião');
+  else if (/\[(turma|curso)\]/.test(f.motivo)) erros.push('Troque [turma] e [curso] no motivo da reunião');
   if (f.pauta.filter((p) => p.trim()).length < 1) erros.push('Informe ao menos um item de pauta');
   if (f.convocados.filter((c) => c.nome.trim()).length < 2) erros.push('Informe ao menos dois convocados');
   if (!f.secretario?.nome?.trim()) erros.push('Informe o nome do(a) secretário(a)');
@@ -117,6 +118,8 @@ export function Ficha() {
     tipoReuniao: tipo,
     // pauta ainda vazia: começa pela pauta-modelo do conselho
     pauta: tipo === 'conselho-classe' && !a.pauta.some((p) => p.trim()) ? [...PAUTA_CONSELHO] : a.pauta,
+    // motivo ainda vazio: começa pelo motivo proposto (o usuário completa turma e curso)
+    motivo: tipo === 'conselho-classe' && !a.motivo.trim() ? MOTIVO_CONSELHO : a.motivo,
   }));
 
   const chk = (e: Event) => (e.currentTarget as HTMLInputElement).checked;
@@ -139,7 +142,7 @@ export function Ficha() {
         </select>
       </label>
       {f.tipoReuniao === 'conselho-classe' && (
-        <p class="dica">Os recursos, os estudantes, as disciplinas e as votações são identificados pela IA na transcrição. Não é preciso informá-los agora.</p>
+        <p class="dica">O motivo e a pauta já vêm propostos: troque [turma] e [curso] no motivo. Os recursos, os estudantes, as disciplinas e as votações são identificados pela IA na transcrição. Não é preciso informá-los agora.</p>
       )}
       <Campo rotulo="Setor" valor={f.setor} aoMudar={(v) => mudar({ setor: v })} />
       <Campo rotulo="Sigla" valor={f.sigla} aoMudar={(v) => mudar({ sigla: v })} />
