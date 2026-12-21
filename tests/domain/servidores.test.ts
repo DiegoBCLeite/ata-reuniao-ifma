@@ -5,9 +5,9 @@ const RETIRADOS = ['Cynara Barros de Morais', 'Elissandro Tavares da Silva', 'Lu
   'Mayara Leal Reis Fernandes', 'Samuel Filgueiras Rodrigues', 'Samuel Saraiva Gomes Barroso'];
 
 describe('servidores do campus', () => {
-  it('tem 58 docentes e 32 TAEs, sem os retirados e sem matrícula repetida', () => {
+  it('tem 58 docentes e 33 TAEs, sem os retirados e sem matrícula repetida', () => {
     expect(SERVIDORES.filter((s) => s.categoria === 'docente')).toHaveLength(58);
-    expect(SERVIDORES.filter((s) => s.categoria === 'tae')).toHaveLength(32);
+    expect(SERVIDORES.filter((s) => s.categoria === 'tae')).toHaveLength(33);
     for (const n of RETIRADOS) expect(servidorPorNome(n)).toBeUndefined();
     const mats = SERVIDORES.map((s) => s.matricula).filter(Boolean);
     expect(new Set(mats).size).toBe(mats.length);
