@@ -1,7 +1,7 @@
 import type { Pessoa } from './types';
 
 /**
- * Servidores do campus (relações do SUAP de 25/11/2026, mais 2 docentes informados pelo usuário, sem matrícula), para escolher presidente, secretário(a) e convocados.
+ * Servidores do campus (relações do SUAP de 25/11/2026, mais 2 docentes e 1 TAE informados pelo usuário, sem matrícula), para escolher presidente, secretário(a) e convocados.
  * Docentes: "Docente - área", com a área da aba Base da planilha "Demanda 2027.1 - C.H"; afastados e quem não está na planilha ficam "Docente".
  * TAEs: o cargo dos servidores ligados ao ensino; os demais, "Técnico(a) Administrativo(a)".
  */
@@ -99,6 +99,7 @@ export const SERVIDORES: Servidor[] = [
   { nome: "Sergio dos Santos Silva", matricula: '1927161', categoria: 'tae', cargo: "Bibliotecário" },
   { nome: "Sonayra Costa da Silva", matricula: '3133499', categoria: 'tae', cargo: "Técnica em Enfermagem" },
   { nome: "Vagner Pereira Professor", matricula: '1152522', categoria: 'tae', cargo: "Técnico em Assuntos Educacionais" },
+  { nome: "Vilmara Alves e Sousa", matricula: '', categoria: 'tae', cargo: "Pedagoga" },
   { nome: "Wanderson de Souza Silva", matricula: '2324152', categoria: 'tae', cargo: "Técnico(a) Administrativo(a)" },
 ];
 
