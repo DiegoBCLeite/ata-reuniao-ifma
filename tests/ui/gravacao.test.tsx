@@ -14,7 +14,7 @@ vi.mock('../../src/storage/db', () => ({
 vi.mock('../../src/fila/fila', () => ({ aoMudarFila: vi.fn(() => () => {}), enfileirar: m.enfileirar ?? vi.fn(),
   cancelar: vi.fn(), tentarDeNovo: vi.fn(), trocarOpcao: vi.fn(), dispensar: vi.fn() }));
 vi.mock('../../src/ai/local/local', () => ({ modeloBaixado: m.modeloBaixado, suporteLocal: vi.fn(async () => ({ ok: true })) }));
-vi.mock('../../src/recording/recovery', () => ({ reunioesInterrompidas: async () => [] }));
+vi.mock('../../src/recording/recovery', () => ({ reunioesInterrompidas: async () => [], gravacoesAguardandoEscolha: async () => [] }));
 vi.mock('../../src/recording/recorder', () => ({
   listarMicrofones: m.listarMicrofones,
   Gravador: class {
@@ -98,7 +98,7 @@ describe('Gravacao', () => {
     expect(await screen.findByText(/Encerrar a reunião\?/)).toBeTruthy();
     expect(m.inst.encerrar).not.toHaveBeenCalled();
     expect(m.salvarReuniao).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByText('Sim, encerrar'));
+    fireEvent.click(screen.getByText('Encerrar e escolher agora'));
     await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/processar'));
     const r = ultimoSalvo();
     expect(r.estado).toBe('gravada');
@@ -106,30 +106,22 @@ describe('Gravacao', () => {
     expect(r.ficha.horaFim).toMatch(/^\d\d:\d\d$/);
   });
 
-  it('Encerrar e transcrever depois enfileira com a opção padrão e volta ao início', async () => {
-    m.obterConfig.mockResolvedValue({ padroes: {}, transcricaoPadrao: 'local' });
-    m.modeloBaixado.mockResolvedValue(true);
-    m.enfileirar.mockResolvedValue(undefined);
+  it('Encerrar e escolher depois volta ao início sem transcrever nada', async () => {
     await iniciarGravacao();
     fireEvent.click(screen.getByText('Encerrar'));
-    fireEvent.click(await screen.findByText('Encerrar e transcrever depois'));
+    fireEvent.click(await screen.findByText('Encerrar e escolher depois'));
     await waitFor(() => expect(window.location.hash).toBe('#/'));
     expect(ultimoSalvo().estado).toBe('gravada');
-    expect(m.enfileirar).toHaveBeenCalledWith('r1', 'local');
+    expect(m.enfileirar).not.toHaveBeenCalled();
   });
 
-  it('Encerrar e transcrever depois: recusar o download não enfileira, mas volta ao início', async () => {
-    m.obterConfig.mockResolvedValue({ padroes: {}, transcricaoPadrao: 'local' });
-    m.modeloBaixado.mockResolvedValue(false);
-    const confirmar = vi.spyOn(window, 'confirm').mockReturnValue(false);
+  it('microfone religado sozinho: a tela volta a gravando', async () => {
     await iniciarGravacao();
-    fireEvent.click(screen.getByText('Encerrar'));
-    fireEvent.click(await screen.findByText('Encerrar e transcrever depois'));
-    await waitFor(() => expect(window.location.hash).toBe('#/'));
-    expect(confirmar).toHaveBeenCalled();
-    expect(m.enfileirar).not.toHaveBeenCalled();
-    expect(ultimoSalvo().estado).toBe('gravada');
-    confirmar.mockRestore();
+    act(() => m.inst.opts.aoEvento('microfone_desconectado'));
+    expect(await screen.findByText('Retomar')).toBeTruthy();
+    act(() => m.inst.opts.aoEvento('microfone_reconectado'));
+    expect(await screen.findByText('Pausar')).toBeTruthy();
+    await waitFor(() => expect(ultimoSalvo().estado).toBe('gravando'));
   });
 
   it('cancelar a confirmação mantém a gravação', async () => {
@@ -143,7 +135,7 @@ describe('Gravacao', () => {
   it('eventos do gravador mostram a faixa vermelha em pt-BR', async () => {
     await iniciarGravacao();
     act(() => m.inst.opts.aoEvento('wakelock_perdido'));
-    expect(await screen.findByText('O app saiu da tela. Mantenha-o aberto e com a tela ligada para não perder a gravação.')).toBeTruthy();
+    expect(await screen.findByText(/O app saiu da tela enquanto gravava/)).toBeTruthy();
     act(() => m.inst.opts.aoEvento('erro'));
     expect(await screen.findByText('Erro na gravação. O que já foi gravado está salvo.')).toBeTruthy();
   });
@@ -158,7 +150,7 @@ describe('Gravacao', () => {
   it('microfone desconectado pausa e mostra o aviso', async () => {
     await iniciarGravacao();
     act(() => m.inst.opts.aoEvento('microfone_desconectado'));
-    expect(await screen.findByText('O microfone foi desconectado. Escolha outro microfone e toque em Retomar.')).toBeTruthy();
+    expect(await screen.findByText(/O microfone foi desconectado/)).toBeTruthy();
     await screen.findByText('Retomar');
     await waitFor(() => expect(ultimoSalvo().estado).toBe('pausada'));
   });

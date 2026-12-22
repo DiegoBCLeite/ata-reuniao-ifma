@@ -2,12 +2,12 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { EstadoReuniao, Reuniao } from '../domain/types';
 import { Gravador, listarMicrofones, type EventoGravador } from '../recording/recorder';
 import type { ListaMicrofones } from '../recording/microfones';
-import { obterReuniao, proximaPosicaoAudio, salvarReuniao, obterConfig } from '../storage/db';
+import { obterReuniao, proximaPosicaoAudio, salvarReuniao } from '../storage/db';
 import { FaixaAviso } from './componentes/FaixaAviso';
-import { enfileirar } from '../fila/fila';
-import { comConfirmacao } from './componentes/EscolhaTranscricao';
 import { navegar } from './router';
-import { encerrarSessao, obterSessao, registrarSessao, sessoesAtivas, type Sessao } from './sessaoGravacao';
+import {
+  consumirRetomada, encerrarSessao, gravandoEmOutraAba, obterSessao, registrarSessao, sessoesAtivas, type Sessao,
+} from './sessaoGravacao';
 
 const p2 = (n: number) => String(n).padStart(2, '0');
 const horaAgora = () => { const d = new Date(); return `${p2(d.getHours())}:${p2(d.getMinutes())}`; };
@@ -26,6 +26,7 @@ export function Gravacao({ id }: { id: string }) {
   const [seg, setSeg] = useState(0);
   const [confirmando, setConfirmando] = useState(false);
   const [falha, setFalha] = useState('');
+  const [retomada, setRetomada] = useState(false);
   const sessao = useRef<Sessao | undefined>(undefined);
   const atual = useRef<Reuniao | undefined>(undefined);
   const iniciando = useRef(false);
@@ -46,6 +47,10 @@ export function Gravacao({ id }: { id: string }) {
         if (e === 'microfone_desconectado') {
           setFase('pausada');
           void gravar({ estado: 'pausada', duracaoSeg: s.gravador.duracaoSeg }).catch(() => {});
+        }
+        if (e === 'microfone_reconectado') {
+          setFase('gravando');
+          void gravar({ estado: 'gravando' }).catch(() => {});
         }
       },
     };
@@ -68,6 +73,8 @@ export function Gravacao({ id }: { id: string }) {
         setEvento(s.ultimoEvento);
         setFase(s.gravador.estado === 'pausada' ? 'pausada' : 'gravando');
         if (s.gravador.estado === 'pausada' && r.estado !== 'pausada') void gravar({ estado: 'pausada' }).catch(() => {});
+      } else if (consumirRetomada(id)) { // a página foi recarregada no meio da gravação
+        void iniciar().then(() => { if (sessao.current) setRetomada(true); });
       }
     });
     void listarMicrofones().then(setMicrofones).catch(() => setMicrofones({ microfones: [] }));
@@ -91,6 +98,12 @@ export function Gravacao({ id }: { id: string }) {
     }
     iniciando.current = true;
     setFalha('');
+    const fora = await gravandoEmOutraAba();
+    if (fora.length > 0) { // duas abas gravando a mesma reunião misturariam os áudios
+      setFalha('Já há uma gravação em andamento em outra aba ou janela do navegador. Volte a ela para continuar.');
+      iniciando.current = false;
+      return;
+    }
     let s: Sessao | undefined;
     try {
       const posicaoInicial = await proximaPosicaoAudio(id);
@@ -140,7 +153,10 @@ export function Gravacao({ id }: { id: string }) {
     await gravar({ marcacoes: [...atual.current.marcacoes, sessao.current.gravador.duracaoSeg] });
   };
 
-  /** Encerra e salva como gravada. `depois`: põe na fila com a opção padrão e volta ao início, pronto para a próxima. */
+  /**
+   * Encerra e salva como gravada, sem gastar nenhuma cota: a transcrição só começa depois da escolha do usuário.
+   * `depois`: volta ao início, pronto para a próxima; a reunião fica lá, à espera da escolha.
+   */
   const encerrar = async (depois = false) => {
     setConfirmando(false);
     if (!atual.current || !sessao.current) return;
@@ -155,15 +171,7 @@ export function Gravacao({ id }: { id: string }) {
       setEvento('erro');
       return;
     }
-    if (!depois) { navegar(`/reuniao/${id}/processar`); return; }
-    try {
-      const cfg = await obterConfig();
-      const opcao = cfg.transcricaoPadrao ?? 'gemini';
-      // recusou o download: a reunião fica gravada (dá para transcrever depois pelo histórico)
-      await comConfirmacao(opcao, cfg, (a) => (a ? enfileirar(id, opcao, a) : enfileirar(id, opcao)));
-    } finally {
-      navegar('/');
-    }
+    navegar(depois ? '/' : `/reuniao/${id}/processar`);
   };
 
   if (!carregado) return <p>Carregando…</p>;
@@ -180,6 +188,7 @@ export function Gravacao({ id }: { id: string }) {
         <p class="aviso">Gravações longas não são garantidas neste aparelho. Prefira o Chrome no Android ou no notebook.</p>
       )}
       {falha && <p class="erros" role="alert">{falha}</p>}
+      {retomada && <p class="ok" role="status">A página foi recarregada e a gravação continuou sozinha, na mesma reunião.</p>}
 
       <label class="campo"><span>Microfone</span>
         <select aria-label="Microfone" value={deviceId} onChange={(e) => setDeviceId((e.currentTarget as HTMLSelectElement).value)}>
@@ -214,6 +223,10 @@ export function Gravacao({ id }: { id: string }) {
             <button type="button" class="secundario grande" onClick={marcar}>Marcar momento</button>
             <button type="button" class="perigo grande" onClick={() => setConfirmando(true)}>Encerrar</button>
           </div>
+          <p class="dica">
+            Você pode abrir outras páginas do app, trocar de aba ou usar outros programas: a gravação continua. Só não feche
+            esta aba nem o navegador.
+          </p>
           {reuniao.marcacoes.length > 0 && <p class="dica">{reuniao.marcacoes.length} momento(s) marcado(s)</p>}
         </>
       )}
@@ -221,8 +234,9 @@ export function Gravacao({ id }: { id: string }) {
       {confirmando && (
         <div class="confirmacao" role="alertdialog" aria-label="Confirmar encerramento">
           <p>Encerrar a reunião? Não será possível continuar esta gravação depois.</p>
-          <button type="button" class="perigo" onClick={() => encerrar()}>Sim, encerrar</button>
-          <button type="button" class="primario" onClick={() => encerrar(true)}>Encerrar e transcrever depois</button>
+          <p class="dica">O áudio fica salvo. Em seguida você escolhe como transcrever e como construir a ata.</p>
+          <button type="button" class="perigo" onClick={() => encerrar()}>Encerrar e escolher agora</button>
+          <button type="button" class="primario" onClick={() => encerrar(true)}>Encerrar e escolher depois</button>
           <button type="button" class="secundario" onClick={() => setConfirmando(false)}>Continuar gravando</button>
         </div>
       )}

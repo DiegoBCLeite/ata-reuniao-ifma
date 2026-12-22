@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { redigirAta } from '../ai/redigir';
 import { montarAtaHtml, montarAtaTexto } from '../ata/montarAta';
-import type { Reuniao } from '../domain/types';
+import type { Config, OpcaoAta, Reuniao } from '../domain/types';
 import { copiarParaSuap } from '../export/clipboard';
 import { gerarDocx } from '../export/docx';
 import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
 import { EditorAta, type ManipuladorEditor } from './componentes/EditorAta';
+import { EscolhaAta, ataPadrao } from './componentes/EscolhaAta';
 import { ErroIA, textoErroIA } from './componentes/ErroIA';
 import { Progresso, useProgressoEstimado } from './componentes/Progresso';
 import { useTocadorTrecho } from './componentes/TocadorTrecho';
 import { DadosReuniao, type AlteracaoDados } from './DadosReuniao';
 import { NaoRegistradasLista } from './NaoRegistradasLista';
-import { navegar } from './router';
+import { navegar, substituir } from './router';
 import { CONFIRMA_DESCARTE, htmlParaTexto, moverParaAta, nomeArquivoDocx } from './resultadoUtil';
 
 type Fase =
   | { tipo: 'carregando' } | { tipo: 'inexistente' } | { tipo: 'semTranscricao' } | { tipo: 'semChave' }
-  | { tipo: 'redigindo' } | { tipo: 'erro'; erro: unknown } | { tipo: 'pronta' };
+  | { tipo: 'escolher'; cfg: Config } | { tipo: 'redigindo' } | { tipo: 'erro'; erro: unknown } | { tipo: 'pronta' };
 type Aviso = { tipo: 'ok' | 'erro'; texto: string; detalhe?: string };
 
 const mensagemDe = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -25,6 +26,7 @@ export function Resultado({ id }: { id: string }) {
   const [fase, setFase] = useState<Fase>({ tipo: 'carregando' });
   const [reuniao, setReuniao] = useState<Reuniao>();
   const [aba, setAba] = useState<'ata' | 'nao'>('ata');
+  const [opcaoAta, setOpcaoAta] = useState<OpcaoAta>('gemini');
   const [aviso, setAviso] = useState<Aviso>();
   const [versao, setVersao] = useState(0);
   const [regerando, setRegerando] = useState(false);
@@ -47,7 +49,13 @@ export function Resultado({ id }: { id: string }) {
       atual.current = r;
       if (r.rascunho) { setReuniao(r); return mudar({ tipo: 'pronta' }); }
       if (!r.transcricao) return mudar({ tipo: 'semTranscricao' });
+      // a redação gasta cota: só começa com a escolha do usuário
+      if (r.opcaoAta === 'assistente') return substituir(`/reuniao/${id}/planob`);
       const cfg = await obterConfig();
+      if (!r.opcaoAta) {
+        setOpcaoAta(ataPadrao(cfg));
+        return mudar({ tipo: 'escolher', cfg });
+      }
       if (!cfg.geminiKey) return mudar({ tipo: 'semChave' });
       mudar({ tipo: 'redigindo' });
       try {
@@ -179,6 +187,20 @@ export function Resultado({ id }: { id: string }) {
     return <main><h1>Resultado</h1><p>Esta reunião ainda não foi processada.</p><a href={`#/reuniao/${id}/processar`}>Processar a reunião</a></main>;
   }
   const irPlanoB = () => navegar(`/reuniao/${id}/planob`);
+  if (fase.tipo === 'escolher') {
+    const continuar = async () => {
+      await salvarReuniao({ ...atual.current!, opcaoAta });
+      setTentativa((n) => n + 1);
+    };
+    return (
+      <main>
+        <h1>Construir a ata</h1>
+        <EscolhaAta cfg={fase.cfg} valor={opcaoAta} aoMudar={setOpcaoAta} />
+        <button type="button" class="primario" disabled={opcaoAta === 'gemini' && !fase.cfg.geminiKey}
+          onClick={() => void continuar()}>Construir a ata</button>
+      </main>
+    );
+  }
   if (fase.tipo === 'semChave') {
     return <ErroIA titulo="Resultado" semChave textoSemChave="Configure a chave do Gemini para redigir a ata." aoPlanoB={irPlanoB} />;
   }
@@ -230,6 +252,7 @@ export function Resultado({ id }: { id: string }) {
             <button type="button" class="secundario" onClick={baixarDocx}>Baixar DOCX</button>
             <button type="button" class="secundario" onClick={copiarTexto}>Copiar texto</button>
             <button type="button" class="secundario" disabled={regerando} onClick={regenerar}>Regenerar ata</button>
+            <button type="button" class="secundario" disabled={regerando} onClick={irPlanoB}>Refazer em outro assistente</button>
           </div>
           {regerando && <div class="cartao cartao-progresso" role="status"><Progresso estimado pct={pctRedacao} rotulo="Redigindo a ata…" /></div>}
           <EditorAta key={versao} html={reuniao.ataHtmlEditada ?? montarAtaHtml(reuniao, rascunho)}

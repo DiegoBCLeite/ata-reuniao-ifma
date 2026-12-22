@@ -52,10 +52,19 @@ describe('Processamento com a fila', () => {
     await waitFor(() => expect(fila.enfileirar).toHaveBeenCalledWith('r1', 'groq'));
   });
 
+  it('a escolha da ata é guardada na reunião antes de transcrever', async () => {
+    render(<Processamento id="r1" />);
+    fireEvent.click(await screen.findByLabelText(/copiar e colar/));
+    fireEvent.click(screen.getByText('Transcrever'));
+    await waitFor(() => expect(fila.enfileirar).toHaveBeenCalledWith('r1', 'gemini'));
+    expect(db.salvarReuniao).toHaveBeenCalledWith(expect.objectContaining({ opcaoAta: 'assistente' }));
+    expect(db.salvarReuniao.mock.invocationCallOrder[0]).toBeLessThan(fila.enfileirar.mock.invocationCallOrder[0]);
+  });
+
   it('Neste computador só aparece com suporte', async () => {
     local.suporteLocal.mockResolvedValue({ ok: false, motivo: 'sem WebGPU' });
     render(<Processamento id="r1" />);
-    await screen.findByLabelText(/Gemini/);
+    await screen.findByLabelText(/identifica quem fala.*chave/);
     await new Promise((r) => setTimeout(r, 10));
     expect(screen.queryByLabelText(/Neste computador/)).toBeNull();
   });
@@ -132,8 +141,6 @@ describe('Processamento com a fila', () => {
     fireEvent.click(await screen.findByLabelText(/Groq/));
     fireEvent.click(screen.getByText('Usar esta opção'));
     await waitFor(() => expect(fila.trocarOpcao).toHaveBeenCalledWith('r1', 'groq'));
-    fireEvent.click(screen.getByText('Usar plano B'));
-    expect(window.location.hash).toBe('#/reuniao/r1/planob');
   });
 
   it('ao ficar pronta, dispensa o item e abre a conferência', async () => {

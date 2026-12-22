@@ -98,3 +98,31 @@ describe('transcreverGroq - revisão final', () => {
     await expect(transcreverGroq(r, cfg, vi.fn(), { esperar: sem, sinal: c.signal })).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
+
+describe('transcreverGroq - cota por hora', () => {
+  it('salva cada trecho, espera a cota voltar e refaz só o trecho que faltou', async () => {
+    db.obterSegmentosAudio.mockResolvedValue(tres());
+    fetchMock
+      .mockResolvedValueOnce(resp([{ start: 0, end: 1, text: 'um' }]))
+      .mockResolvedValueOnce(resp([{ start: 0, end: 1, text: 'dois' }]))
+      .mockResolvedValueOnce(new Response('x', { status: 429, headers: { 'Retry-After': '1500' } }))
+      .mockResolvedValueOnce(resp([{ start: 0, end: 1, text: 'três' }]));
+    const esperar = vi.fn(sem);
+    const salvar = vi.fn(async (_p: unknown) => {});
+    const prog = vi.fn();
+    const t = await transcreverGroq(r, cfg, prog, { esperar, aoSalvarParcial: salvar, aguardarCota: true });
+    expect(t.segmentos.map((s) => s.texto)).toEqual(['um', 'dois', 'três']);
+    expect(esperar).toHaveBeenCalledWith(1_502_000);
+    expect(prog.mock.calls.some(([e]) => /continua sozinho por volta das/.test(e))).toBe(true);
+    expect(salvar).toHaveBeenCalledTimes(3);
+  });
+
+  it('retoma do andamento salvo sem gastar a cota de novo', async () => {
+    db.obterSegmentosAudio.mockResolvedValue(tres());
+    const pronto = (segmento: number) => ({ segmento, segmentos: [{ id: `g${segmento}`, inicio: segmento * 840, fim: 1, falanteId: '?', texto: `t${segmento}` }] });
+    fetchMock.mockResolvedValue(resp([{ start: 0, end: 1, text: 'novo' }]));
+    const t = await transcreverGroq({ ...r, transcricaoParcial: { blocosConcluidos: 2, dados: { motor: 'groq', blocos: [pronto(0), pronto(1)] } } }, cfg, vi.fn(), { esperar: sem });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(t.segmentos.map((s) => s.texto)).toEqual(['t0', 't1', 'novo']);
+  });
+});

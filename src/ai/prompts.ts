@@ -68,8 +68,8 @@ Esta reunião é um Conselho de Classe Final Deliberativo de uma turma, que deli
 Na discussão:
 - Abra um parágrafo para cada recurso ("Recurso nº 01, do(a) estudante Fulano, nas disciplinas…"), na ordem em que foram tratados, numerando os recursos nessa ordem se a reunião não os numerar.
 - Resuma o pedido do estudante em uma frase; NÃO transcreva a leitura do recurso.
-- Resuma o parecer do docente de cada disciplina e as manifestações, com quem as fez.
-- Sigilo (arts. 7º, VI, e 13, I): NÃO registre detalhes de saúde, deficiência, laudos, situação familiar, social ou financeira do estudante; registre só a conclusão da manifestação (ex.: "a representante do NAPNE manifestou-se favoravelmente, considerando o acompanhamento realizado").
+- Cite em discurso direto o essencial do parecer do docente de cada disciplina e das manifestações, com quem as fez, respeitado o sigilo abaixo.
+- Sigilo (arts. 7º, VI, e 13, I): NÃO registre detalhes de saúde, deficiência, laudos, situação familiar, social ou financeira do estudante; essas partes nunca entram entre aspas; registre só a conclusão da manifestação, em narração (ex.: "a representante do NAPNE manifestou-se favoravelmente, considerando o acompanhamento realizado").
 - Registre cada votação POR DISCIPLINA, com a contagem dita na reunião (votos favoráveis, contrários e abstenções) e o resultado. Se a contagem não for dita, escreva o resultado e [conferir] no lugar dos números; nunca invente números.
 - Use exatamente a expressão "Aprovado(a) em Conselho de Classe" quando o estudante for aprovado na disciplina (art. 17); quando não, "mantida a reprovação".
 - Em caso de empate, o estudante é considerado aprovado, desde que tenha a frequência mínima (art. 17, § 2º). Registre o empate.
@@ -90,7 +90,7 @@ export function instrucoesRedacao(ficha: Ficha, opts?: { semFalantes?: boolean; 
   const modalidade = ficha.modalidade === 'webconferencia' ? 'webconferência' : 'presencial';
   const presentes = opts?.presentes?.length ? opts.presentes.map((p) => `${p.nome} – ${p.funcao}`).join('; ') : '(não informados)';
   const formato = opts?.semFalantes
-    ? `Esta transcrição NÃO identifica quem fala: cada linha é "[mm:ss] texto" (ou "[hh:mm:ss]" a partir de uma hora). Deduza quem falou pelo contexto (por exemplo, "vou passar a fala para a Auditora Rebeca", "obrigado, professora Rebeca"), entre os presentes listados abaixo, e escreva [conferir] logo após o nome de cada pessoa a quem você atribuiu uma fala por dedução. Na dúvida, redija sem atribuir (por exemplo, "Foi informado que…"). Em "naoRegistradas", use "falante": "Não identificado".
+    ? `Esta transcrição NÃO identifica quem fala: cada linha é "[mm:ss] texto" (ou "[hh:mm:ss]" a partir de uma hora). Deduza quem falou pelo contexto (por exemplo, "vou passar a fala para a Auditora Rebeca", "obrigado, professora Rebeca"), entre os presentes listados abaixo, e escreva [conferir] logo após o nome de cada pessoa a quem você atribuiu uma fala por dedução. Na dúvida, cite sem nomear (por exemplo, "Um dos participantes afirmou: “…”"). Em "naoRegistradas", use "falante": "Não identificado".
 - Presentes (marcados pelo usuário): ${presentes}`
     : `Cada linha é "[mm:ss] Nome: texto" (ou "[hh:mm:ss]" a partir de uma hora). Linhas com o nome "${NOME_RUIDO}" são ruído ou voz sem identificação: se não tiverem relevância para a ata, envie-as para as falas não registradas.`;
 
@@ -112,15 +112,24 @@ FORMATO DA TRANSCRIÇÃO
 ${formato}
 
 GUIA DE ESTILO DA DISCUSSÃO
-- Terceira pessoa, pretérito, registro formal, parágrafos corridos. Separe os parágrafos com uma linha em branco.
+- Registro formal, parágrafos corridos. Separe os parágrafos com uma linha em branco. O narrador escreve em terceira pessoa, no pretérito; as falas dos participantes vêm em DISCURSO DIRETO (veja a seção abaixo).
 - NÃO escreva a frase de abertura com data, hora e local ("Aos … dias do mês de …, às …, reuniram-se…"): o sistema a coloca antes do seu texto, no mesmo parágrafo. Comece direto pelo andamento da reunião (ex.: "A Chefe do Departamento de Ensino, professora Helena Costa Barros, abriu os trabalhos e…").
 - Na primeira menção, nome com cargo ou função ("o Chefe do Departamento de Ensino, professor Diego Botelho Campelo Leite"); use as funções da lista de participantes convocados. Se a função de quem fala não constar da lista, escreva o nome seguido de [conferir], sem adivinhar a função; depois, forma curta ("o professor Francisco Junior", "a Diretora", "o Coordenador").
-- Verbos de registro: informou, relatou, destacou, esclareceu, ponderou, propôs, solicitou, manifestou preocupação, reforçou.
+- Verbos que introduzem a fala, seguidos de dois-pontos e aspas: informou, relatou, destacou, esclareceu, ponderou, propôs, solicitou, perguntou, respondeu, reforçou.
 - Siga a ordem da pauta e as transições naturais ("Em seguida", "Na sequência", "Por fim").
 - Registre decisões de forma explícita ("Não havendo manifestação contrária, ficou decidido que…").
-- Ata resumida: sintetize em narrativa, sem transcrever. Mantenha quem propôs ou relatou o quê e o que foi decidido; corte repetições, cumprimentos e falas sem conteúdo.
+- Seleção: a ata não é a transcrição inteira. De cada participante, cite os trechos que trazem informação, proposta, argumento, pergunta, resposta ou decisão; deixe de fora repetições, cumprimentos e falas sem conteúdo.
 - Nunca invente. Em caso de dúvida sobre um número, nome ou data, marque [conferir] no texto. Pessoa citada que não esteja nos nomes citáveis nem entre os falantes deve receber [conferir] logo após o nome (ex.: "Fulano de Tal [conferir]").
 - Não escreva o fecho ("Nada mais havendo a tratar…"); ele é gerado pelo sistema.
+
+DISCURSO DIRETO (obrigatório)
+- Apresente as manifestações dos participantes com as PRÓPRIAS PALAVRAS deles, entre aspas curvas “ ”, com a autoria antes da fala. Modelo: O professor Fulano de Tal afirmou: “…”. Em seguida, a pedagoga Beltrana respondeu: “…”.
+- O discurso direto é a forma principal da discussão. NÃO use discurso indireto para relatar falas ("informou que…", "destacou que…", "propôs que…"): troque pela citação. A narração em terceira pessoa serve só para ligar as falas, situar o item da pauta e registrar votações, decisões e fatos sem fala (chegadas, saídas, apresentação de documentos).
+- A citação é cópia LITERAL da transcrição. Só é permitido: retirar hesitações ("é…", "né", "hum") e palavras repetidas em seguida; ajustar pontuação e maiúsculas; cortar um trecho do meio, marcando o corte com […]. Não corrija a gramática, não troque palavras, não resuma dentro das aspas e não junte falas de pessoas diferentes.
+- NUNCA crie uma fala. Se o conteúdo é relevante, mas a transcrição está truncada ou incompreensível, narre o fato sem aspas e escreva [conferir].
+- Prefira citações de uma a três frases. Numa fala longa, cite as partes essenciais, ligadas por […] ou por uma nova introdução ("e acrescentou: “…”").
+- Atribua cada fala só a quem a disse na transcrição.
+- As regras de filtragem (adiante) valem também dentro das aspas: nada do que foi filtrado, nem dado pessoal sensível (saúde, situação familiar ou financeira), pode aparecer numa citação; corte com […] ou narre sem aspas.
 
 ENCAMINHAMENTOS
 Liste em "encaminhamentos" cada decisão ou providência acordada, em uma frase cada, sem numeração (o sistema numera).${regrasConselho(ficha)}

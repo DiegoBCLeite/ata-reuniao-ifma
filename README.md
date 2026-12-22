@@ -14,7 +14,7 @@ O app usa dois serviços de IA. Cada um pede uma "chave", que é como uma senha 
 
 > **Atenção:** na camada gratuita do Gemini, o Google pode usar o conteúdo enviado para melhorar os produtos dele. Evite reuniões com informações sigilosas ou dados pessoais sensíveis de alunos e servidores.
 
-**Groq (plano B: só transcrição)**
+**Groq (alternativa: só transcrição)**
 1. Acesse <https://console.groq.com> e crie uma conta.
 2. No menu **API Keys**, crie uma chave e copie.
 
@@ -30,15 +30,15 @@ O app usa dois serviços de IA. Cada um pede uma "chave", que é como uma senha 
 
 1. Toque em **Nova reunião**, preencha os dados e vá para a gravação.
 2. Escolha o microfone e toque para iniciar.
-3. **Deixe a tela ligada e o celular no carregador.** Se a tela apagar ou você trocar de aplicativo, o Android pode interromper a gravação. O app avisa quando isso acontece, mas o ideal é não deixar acontecer.
+3. **Navegue à vontade: a gravação continua.** Você pode abrir outras páginas do app ou trocar de aba; uma barra no topo mostra o tempo gravado e leva de volta à gravação. Só não feche a aba nem o navegador (ele pede confirmação antes). No celular, deixe a tela ligada e o aparelho no carregador: com a tela apagada, o Android pode interromper o microfone.
 4. Use **Marcar momento** para anotar um ponto importante e **Pausar** nos intervalos.
 5. Ao terminar, toque em **Encerrar**. Há dois caminhos:
-   - **Sim, encerrar**: o app abre a transcrição da reunião na hora.
-   - **Encerrar e transcrever depois**: a reunião entra na fila de transcrição e o app volta ao início, pronto para gravar a próxima. Ideal para reuniões seguidas.
+   - **Encerrar e escolher agora**: o app abre a tela **Transcrição e ata**, em que você escolhe como transcrever e como construir a ata. Nada é enviado nem gasta cota antes disso.
+   - **Encerrar e escolher depois**: a reunião fica no início, em **Pronta para transcrever**, e você já pode gravar a próxima.
 
    Depois, confira os falantes (ou marque as presenças), revise o rascunho (principalmente os trechos `[conferir]`) e copie para o SUAP.
 
-O áudio é salvo em blocos a cada 30 segundos, então um problema no meio da reunião não perde o que já foi gravado.
+O áudio é salvo em blocos a cada 5 segundos, então um problema no meio da reunião não perde o que já foi gravado. Se o microfone for desconectado, o app tenta religar sozinho (o mesmo ou o padrão do sistema). Se a página for recarregada, a gravação continua na mesma reunião; perdem-se só os segundos da recarga. Fechar o navegador, desligar ou suspender o aparelho interrompe a gravação, e o início oferece **Continuar gravando**.
 
 ### Servidores do campus
 
@@ -67,6 +67,14 @@ Em **Configuração → Transcrição padrão** você escolhe a opção que vem 
 - **Groq:** rápida. Precisa da chave e não identifica quem fala.
 - **Neste computador:** grátis e funciona sem internet depois do primeiro uso. Não identifica quem fala. Só aparece no computador, em navegadores com WebGPU (Chrome ou Edge atualizados). Leva cerca de 20 minutos por hora de reunião.
 
+**Limites gratuitos** (publicados pelos serviços, consultados em 22/12/2026; podem mudar):
+
+| Opção | Limite gratuito | O que o app faz |
+| --- | --- | --- |
+| Gemini (transcrição, `gemini-transcribe-1`) | 100 mil tokens por minuto e 300 pedidos por dia; 1 hora de áudio tem cerca de 90 mil tokens ([fonte](https://ai.google.dev/gemini-api/docs/rate-limits)) | Espera o minuto virar e continua do trecho em que parou |
+| Groq | 30 min de áudio por hora e 2 h por dia ([fonte](https://console.groq.com/docs/rate-limits)) | Salva cada trecho, espera a cota voltar e continua, com o app aberto |
+| Neste computador | Não há | — |
+
 Quando a transcrição não identifica quem fala (Groq ou computador), o app pede para você marcar quem esteve presente. A ata deduz quem falou pelo contexto e marca essas atribuições com `[conferir]`.
 
 **Fila em segundo plano.** Toda transcrição entra numa fila, que aparece no início em **Transcrições**: "Na fila", "Transcrevendo — 40%", "Pronta para conferir" ou "Erro" (com **Tentar de novo** e **Trocar opção**). Uma reunião é transcrita por vez, na ordem em que entraram, enquanto você navega ou grava outra reunião. Se o app for fechado, a transcrição continua do trecho onde parou quando você abrir de novo. Com o app fechado, nada é transcrito.
@@ -78,9 +86,16 @@ Quando a transcrição não identifica quem fala (Groq ou computador), o app ped
 2. Se não mudar, abra `chrome://flags/#force-high-performance-gpu` (ou `edge://flags/#force-high-performance-gpu`), ative a opção e reinicie o navegador.
 3. Em placas NVIDIA, também dá para escolher no **Painel de controle NVIDIA → Gerenciar configurações 3D → Configurações do programa**: selecione o navegador e o "Processador NVIDIA de alto desempenho".
 
-## 4. Plano B (se o Gemini falhar)
+## 4. Construir a ata
 
-Se a cota gratuita do Gemini acabar ou a internet cair, o app tenta de novo algumas vezes e depois oferece o **plano B**: a transcrição é feita pela Groq, o app monta um "pacote" de texto, você **cola esse pacote no Claude.ai** (ou outro assistente) e cola a resposta de volta no app. O áudio e o que já foi processado continuam salvos, e o processamento pode ser retomado depois.
+Ao fim da gravação você escolhe quem redige a ata, seja qual for a transcrição:
+
+- **Pelo app:** o Gemini redige sozinho, usando a cota da sua chave.
+- **Por outro assistente:** o app monta um "pacote" de texto, você cola no Claude, no ChatGPT ou no Gemini do navegador e cola a resposta de volta. Não usa a cota da chave. O pacote leva a transcrição completa: evite em reuniões com dados sensíveis.
+
+Se a cota acabar no meio, o áudio e o que já foi processado continuam salvos, e dá para trocar de opção. Com a ata pronta, **Refazer em outro assistente** gera outra versão.
+
+**Discurso direto.** A ata traz as falas entre aspas, com as palavras de quem falou. O app compara cada citação com a transcrição e escreve `[conferir]` quando as palavras não estão lá ou parecem ser de outra pessoa. A transcrição automática também erra: ouça o trecho antes de levar uma citação para o SUAP.
 
 ## 5. Exportar e importar
 

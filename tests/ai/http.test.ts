@@ -21,7 +21,7 @@ describe('fetchComRetry', () => {
     const r = await fetchComRetry('http://x', {}, { esperar });
     expect(r.status).toBe(200);
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(esperar.mock.calls.map((c) => c[0])).toEqual([2000, 4000]);
+    expect(esperar.mock.calls.map((c) => c[0])).toEqual([5000, 20000]);
   });
 
   it('429 x4 lança ErroCota', async () => {
@@ -151,9 +151,32 @@ describe('fetchComRetry - cancelamento, tempo e provedor', () => {
   });
 
   it('Retry-After é limitado a 60 s', async () => {
-    const { esperar } = setup([resp(429, { 'Retry-After': '3600' }), resp(200)]);
+    const { esperar } = setup([resp(503, { 'Retry-After': '3600' }), resp(200)]);
     await fetchComRetry('http://x', {}, { esperar });
     expect(esperar).toHaveBeenCalledWith(60000);
+  });
+
+  it('429 da cota do dia não insiste', async () => {
+    const corpo = JSON.stringify({ error: { details: [{ violations: [{ quotaId: 'GenerateRequestsPerDayPerProjectPerModel-FreeTier' }] }, { retryDelay: '30s' }] } });
+    const { fetchMock, esperar } = setup([new Response(corpo, { status: 429 })]);
+    const e = await fetchComRetry('http://x', {}, { esperar }).catch((x) => x);
+    expect(e).toBeInstanceOf(ErroCota);
+    expect(e.limite).toEqual({ dia: true, esperaMs: 30000 });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('429 por minuto espera o tempo que o Gemini informa no corpo', async () => {
+    const corpo = JSON.stringify({ error: { details: [{ violations: [{ quotaId: 'InputTokensPerMinute-FreeTier' }] }, { retryDelay: '41.5s' }] } });
+    const { esperar } = setup([new Response(corpo, { status: 429 }), resp(200)]);
+    expect((await fetchComRetry('http://x', {}, { esperar })).status).toBe(200);
+    expect(esperar).toHaveBeenCalledWith(41500);
+  });
+
+  it('429 com espera longa desiste na hora e informa quanto falta', async () => {
+    const { fetchMock, esperar } = setup([resp(429, { 'Retry-After': '1800' })]);
+    const e = await fetchComRetry('http://x', {}, { esperar }).catch((x) => x);
+    expect(e.limite.esperaMs).toBe(1_800_000);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('mensagens usam o nome do provedor', async () => {

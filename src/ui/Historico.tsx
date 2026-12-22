@@ -5,7 +5,7 @@ import {
 } from '../export/zipReuniao';
 import { excluirAudio, excluirReuniao, listarReunioes, salvarReuniao, tamanhoAudio } from '../storage/db';
 import { navegar } from './router';
-import { obterSessao } from './sessaoGravacao';
+import { gravandoEmOutraAba, obterSessao } from './sessaoGravacao';
 
 const ROTULO: Record<EstadoReuniao, string> = {
   ficha: 'Só a ficha', gravando: 'Gravando', pausada: 'Gravação pausada', gravada: 'Gravada',
@@ -47,10 +47,12 @@ export function Historico() {
   const [itens, setItens] = useState<Item[] | null>(null);
   const [uso, setUso] = useState<{ usage: number; quota: number } | null>(null);
   const [aviso, setAviso] = useState<Aviso | null>(null);
+  const [outraAba, setOutraAba] = useState<string[]>([]);
   const inputZip = useRef<HTMLInputElement>(null);
   const inputJson = useRef<HTMLInputElement>(null);
 
   const carregar = async () => {
+    setOutraAba(await gravandoEmOutraAba());
     const todas = await listarReunioes();
     setItens(await Promise.all(todas.map(async (reuniao) => ({ reuniao, bytes: await tamanhoAudio(reuniao.id) }))));
     try {
@@ -116,7 +118,7 @@ export function Historico() {
       {itens === null && <p>Carregando…</p>}
       {itens?.length === 0 && <p>Nenhuma reunião guardada neste aparelho.</p>}
       {itens?.map(({ reuniao: r, bytes }) => {
-        const ativa = !!obterSessao(r.id);
+        const ativa = !!obterSessao(r.id) || outraAba.includes(r.id);
         // sem ata, o áudio é a única fonte da reunião: apagá-lo perderia tudo
         const temAta = !!(r.rascunho || r.ataHtmlEditada);
         return (

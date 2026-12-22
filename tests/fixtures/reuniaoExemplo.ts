@@ -61,8 +61,8 @@ export const reuniaoExemplo: Reuniao = {
 export const rascunhoExemplo: Rascunho = {
   discussao: [
     'A Chefe do Departamento de Ensino, professora Helena Costa Barros, abriu os trabalhos e passou a palavra ao representante discente.',
-    'O estudante João Pedro Santos relatou dificuldades de acesso ao laboratório de informática no período noturno e solicitou a ampliação do horário. A Chefe esclareceu que o pedido será avaliado junto à Direção.',
-    'Em seguida, a professora Fernanda Ribeiro Matos propôs que as avaliações do segundo semestre fossem concentradas em duas semanas. Não havendo manifestação contrária, ficou decidido que o calendário será divulgado até o dia [conferir].',
+    'O estudante João Pedro Santos relatou: “A gente do noturno não consegue usar o laboratório de informática, porque ele fecha antes da nossa aula […] queria pedir que o horário fosse ampliado”. A Chefe respondeu: “Vou levar esse pedido para a Direção ainda esta semana”.',
+    'Em seguida, a professora Fernanda Ribeiro Matos propôs: “As avaliações do segundo semestre podiam ficar todas em duas semanas, para o aluno conseguir se organizar”. Não havendo manifestação contrária, ficou decidido que o calendário será divulgado até o dia [conferir].',
   ].join('\n\n'),
   encaminhamentos: [
     'Avaliar junto à Direção a ampliação do horário do laboratório de informática',

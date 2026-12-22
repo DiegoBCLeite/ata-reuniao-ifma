@@ -16,6 +16,8 @@ export function iniciarMedidor(stream: MediaStream, aoNivel: (n: number) => void
   }
   const amostras = new Float32Array(analisador.fftSize);
   const timer = setInterval(() => {
+    // retomada sem toque na tela (página recarregada): o navegador pode abrir o medidor suspenso
+    if (ctx.state === 'suspended') void ctx.resume().catch(() => {});
     analisador.getFloatTimeDomainData(amostras);
     let soma = 0;
     for (const v of amostras) soma += v * v;

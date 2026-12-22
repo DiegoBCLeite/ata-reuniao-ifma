@@ -1,7 +1,7 @@
 import { obterSegmentosAudio } from '../storage/db';
 import type { Config, Falante, Reuniao, Segmento, Transcricao } from '../domain/types';
 import { criarInteracao, enviarArquivoGemini, gerarConteudo } from './gemini';
-import type { OpcoesRetry } from './http';
+import { ErroCota, type OpcoesRetry } from './http';
 import { formatarTempo, instrucoesUnificacao } from './prompts';
 
 /** Pausa (s) a partir da qual a fala do mesmo falante vira um segmento novo. */
@@ -145,7 +145,13 @@ async function unificarFalantes(r: Reuniao, cfg: Config, segmentos: Segmento[], 
     contents: [{ role: 'user', parts: [{ text: `TRANSCRIÇÃO\n\n${linhas}` }] }],
     generationConfig: { temperature: 0.2, responseMimeType: 'application/json', responseSchema: schemaUnificacao },
   };
-  const grupos = lerGrupos(await gerarConteudo(cfg.modeloRedacao, corpo, cfg.geminiKey!, { sinal, esperar: opts.esperar }));
+  let grupos: Grupo[] = [];
+  try {
+    grupos = lerGrupos(await gerarConteudo(cfg.modeloRedacao, corpo, cfg.geminiKey!, { sinal, esperar: opts.esperar }));
+  } catch (e) {
+    // sem cota só para sugerir nomes: o texto já está pronto, e os nomes são dados na conferência
+    if (!(e instanceof ErroCota)) throw e;
+  }
 
   // rótulos em ordem de primeira fala; cada um vai para o primeiro grupo que o cita, ou para um grupo próprio
   const rotulos = [...new Set(segmentos.map((s) => s.falanteId))];

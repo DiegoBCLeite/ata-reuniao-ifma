@@ -1,3 +1,4 @@
+import { conferirCitacoes } from './citacoes';
 import { gerarConteudo } from './gemini';
 import type { OpcoesRetry } from './http';
 import { instrucoesRedacao, formatarTranscricao, semFalantes } from './prompts';
@@ -126,6 +127,7 @@ export async function redigirAta(r: Reuniao, cfg: Config, opts?: OpcoesRetry): P
   };
   const rascunho = lerRascunho(await gerarConteudo(cfg.modeloRedacao, corpo, cfg.geminiKey, opts));
 
+  rascunho.discussao = conferirCitacoes(rascunho.discussao, r.transcricao);
   rascunho.naoRegistradas = marcarConferir(rascunho.naoRegistradas, r.transcricao);
   return rascunho;
 }

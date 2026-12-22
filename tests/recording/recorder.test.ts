@@ -54,7 +54,7 @@ describe('Gravador - configuração', () => {
     });
     const mr = FakeMediaRecorder.ultima();
     expect(mr.opts).toEqual({ mimeType: 'audio/webm;codecs=opus', audioBitsPerSecond: 32000 });
-    expect(mr.startArgs).toEqual([30000]);
+    expect(mr.startArgs).toEqual([5000]);
     expect(g.estado).toBe('gravando');
     await g.encerrar();
   });
@@ -163,6 +163,106 @@ describe('Gravador - Foco 2: microfone desconectado', () => {
     mr2.emitirBloco(new Uint8Array([9]));
     await g.encerrar();
     expect(await tamanhoAudio(ID)).toBe(9);
+  });
+});
+
+describe('Gravador - continuidade', () => {
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] }); });
+  afterEach(() => { vi.useRealTimers(); });
+  const avancar = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+
+  it('microfone caiu: religa sozinho e segue na mesma reunião', async () => {
+    const g = novo();
+    await g.iniciar();
+    amb.streams[0].track.desconectar();
+    expect(g.religando).toBe(true);
+    await avancar(1000);
+    expect(g.estado).toBe('gravando');
+    expect(g.religando).toBe(false);
+    expect(eventos).toEqual(['microfone_desconectado', 'microfone_reconectado']);
+    g.pausar();
+  });
+
+  it('o microfone escolhido sumiu: passa para o padrão do sistema', async () => {
+    const g = novo({ deviceId: 'usb' });
+    await g.iniciar();
+    amb.getUserMedia.mockRejectedValueOnce(new Error('NotFoundError'));
+    amb.streams[0].track.desconectar();
+    await avancar(1000);
+    expect(g.estado).toBe('gravando');
+    expect(amb.getUserMedia.mock.calls.at(-1)![0].audio.deviceId).toBeUndefined();
+    expect(eventos).not.toContain('erro');
+    g.pausar();
+  });
+
+  it('sem nenhum microfone, continua tentando até um aparecer', async () => {
+    const g = novo();
+    await g.iniciar();
+    const original = amb.getUserMedia.getMockImplementation()!;
+    amb.getUserMedia.mockRejectedValue(new Error('NotFoundError'));
+    amb.streams[0].track.desconectar();
+    await avancar(60_000);
+    expect(g.estado).toBe('pausada');
+    expect(g.religando).toBe(true);
+    amb.getUserMedia.mockImplementation(original);
+    await avancar(10_000);
+    expect(g.estado).toBe('gravando');
+    g.pausar();
+  });
+
+  it('pausa pedida pelo usuário não é desfeita pela religação', async () => {
+    const g = novo();
+    await g.iniciar();
+    amb.streams[0].track.desconectar();
+    g.pausar();
+    await avancar(60_000);
+    expect(g.estado).toBe('pausada');
+    expect(amb.getUserMedia).toHaveBeenCalledTimes(1);
+  });
+
+  it('o gravador do navegador parou sozinho: abre outro segmento no mesmo microfone', async () => {
+    const g = novo();
+    await g.iniciar();
+    FakeMediaRecorder.ultima().stop();
+    await avancar(0);
+    expect(FakeMediaRecorder.instancias).toHaveLength(2);
+    expect(FakeMediaRecorder.ultima().state).toBe('recording');
+    expect(g.estado).toBe('gravando');
+    expect(amb.getUserMedia).toHaveBeenCalledTimes(1);
+    g.pausar();
+  });
+
+  it('captura travada (nenhum bloco por mais de 1 min): reabre o microfone', async () => {
+    const g = novo();
+    await g.iniciar();
+    FakeMediaRecorder.ultima().emitirBloco(bytes(2));
+    await avancar(59_000);
+    expect(amb.getUserMedia).toHaveBeenCalledTimes(1);
+    await avancar(4_000);
+    expect(amb.getUserMedia).toHaveBeenCalledTimes(2);
+    expect(g.estado).toBe('gravando');
+    g.pausar();
+  });
+
+  it('microfone tomado por outro app avisa, e avisa quando volta, sem parar', async () => {
+    const g = novo();
+    await g.iniciar();
+    amb.streams[0].track.dispatchEvent(new Event('mute'));
+    amb.streams[0].track.dispatchEvent(new Event('unmute'));
+    expect(eventos).toEqual(['microfone_mudo', 'microfone_reconectado']);
+    expect(g.estado).toBe('gravando');
+    g.pausar();
+  });
+
+  it('ao esconder ou fechar a página, entrega já o áudio que ainda não virou bloco', async () => {
+    const g = novo();
+    await g.iniciar();
+    const pedir = vi.fn();
+    (FakeMediaRecorder.ultima() as unknown as { requestData: unknown }).requestData = pedir;
+    amb.definirVisibilidade('hidden');
+    window.dispatchEvent(new Event('pagehide'));
+    expect(pedir).toHaveBeenCalledTimes(2);
+    g.pausar();
   });
 });
 
