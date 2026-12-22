@@ -4,7 +4,7 @@ import { TelaAcesa } from './telaAcesa';
 
 export { listarMicrofones } from './microfones';
 
-export type EventoGravador = 'microfone_desconectado' | 'wakelock_perdido' | 'armazenamento_falhou' | 'erro';
+export type EventoGravador = 'microfone_desconectado' | 'microfone_reconectado' | 'microfone_mudo' | 'wakelock_perdido' | 'armazenamento_falhou' | 'erro';
 export type EstadoGravador = 'parado' | 'gravando' | 'pausada' | 'encerrado';
 
 export interface OpcoesGravador {
@@ -20,7 +20,12 @@ export interface OpcoesGravador {
 
 /** Cada MediaRecorder grava no máximo 14 min: arquivos curtos e autocontidos para a transcrição. */
 export const DURACAO_MAX_SEGMENTO_SEG = 840;
-const TIMESLICE_MS = 30_000;
+/** Blocos curtos: se a página for fechada ou travar, perde-se no máximo este tempo de áudio. */
+const TIMESLICE_MS = 5_000;
+/** Sem nenhum bloco por este tempo, a captura travou: reabre o microfone. */
+const SEM_DADOS_MS = 60_000;
+/** Espera entre as tentativas de religar o microfone (a última se repete). */
+const RELIGAR_MS = [1000, 2000, 5000, 10_000];
 const TENTATIVAS = 3;
 const ESPERA_MS = 20;
 
@@ -59,7 +64,12 @@ export class Gravador {
   private fila: Promise<void> = Promise.resolve();
   /** Já avisou que há bloco preso na memória (reinicia quando todos forem salvos). */
   private avisouArmazenamento = false;
+  /** Religação automática depois de o microfone cair; indefinido quando não está tentando. */
+  private religacao?: { tentativa: number; timer?: ReturnType<typeof setTimeout> };
+  private ultimoBlocoEm?: number;
   private readonly tela = new TelaAcesa();
+  /** A página pode estar fechando: entrega já o áudio que ainda não virou bloco. */
+  private readonly aoSair = () => this.entregarBloco();
   private readonly aoVisibilidade = () => this.tratarVisibilidade();
 
   constructor(private readonly opts: OpcoesGravador) {
@@ -70,6 +80,9 @@ export class Gravador {
   }
 
   get estado(): EstadoGravador { return this._estado; }
+
+  /** O microfone caiu e o gravador está tentando religar sozinho. */
+  get religando(): boolean { return this.religacao !== undefined; }
 
   get duracaoSeg(): number {
     const ativo = this._estado === 'gravando' ? Date.now() - this.inicioSegmento : 0;
@@ -84,6 +97,11 @@ export class Gravador {
   }
 
   pausar(): void {
+    this.cancelarReligacao();
+    this.interromper();
+  }
+
+  private interromper(): void {
     if (this._estado !== 'gravando') return;
     this.acumuladoMs += Date.now() - this.inicioSegmento;
     this._estado = 'pausada';
@@ -94,15 +112,18 @@ export class Gravador {
   retomar(deviceId?: string): Promise<void> {
     if (this.abrindoP) return this.abrindoP;
     if (this._estado !== 'pausada' || this.encerrando) return Promise.reject(new Error('Gravador não está pausado'));
+    this.cancelarReligacao();
     if (deviceId) this.deviceId = deviceId;
     return this.abrirUnico();
   }
 
   async encerrar(): Promise<{ duracaoSeg: number }> {
     this.encerrando = true;
+    this.cancelarReligacao();
     if (this.abrindoP) await this.abrindoP.catch(() => {});
     if (this._estado === 'gravando') this.pausar();
     document.removeEventListener('visibilitychange', this.aoVisibilidade);
+    window.removeEventListener('pagehide', this.aoSair);
     await this.tela.liberar();
     await this.paradaDoRecorder;
     await this.fila;
@@ -136,7 +157,12 @@ export class Gravador {
       }
       const novo = this.criarRecorder(stream, Math.floor(this.acumuladoMs / 1000));
       const aberto = stream;
-      aberto.getAudioTracks().forEach((t) => t.addEventListener('ended', () => this.microfoneDesconectado(aberto)));
+      aberto.getAudioTracks().forEach((t) => {
+        t.addEventListener('ended', () => this.microfoneDesconectado(aberto));
+        // outro app ou uma ligação tomou o microfone: o navegador entrega silêncio até devolver
+        t.addEventListener('mute', () => this.avisarMudo(aberto, 'microfone_mudo'));
+        t.addEventListener('unmute', () => this.avisarMudo(aberto, 'microfone_reconectado'));
+      });
       novo.recorder.start(TIMESLICE_MS);
       // só depois de start() ter dado certo é que o estado é atualizado
       this.proximoSegmento++;
@@ -147,14 +173,16 @@ export class Gravador {
       this.inicioSegmento = Date.now();
       this.inicioSegmentoTotalMs = this.acumuladoMs;
       this._estado = 'gravando';
-      this.timerRotacao = setInterval(() => this.verificarRotacao(), 1000);
+      this.ultimoBlocoEm = undefined;
+      this.timerRotacao = setInterval(() => this.verificar(), 1000);
       this.pararMedidor = iniciarMedidor(stream, this.opts.aoNivel);
       document.addEventListener('visibilitychange', this.aoVisibilidade);
+      window.addEventListener('pagehide', this.aoSair);
       await this.tela.adquirir();
     } catch (e) {
       if (stream && this.stream !== stream) stream.getTracks().forEach((t) => t.stop());
       this._estado = anterior;
-      this.opts.aoEvento('erro');
+      if (!this.religacao) this.opts.aoEvento('erro'); // religando: o aviso de microfone já está na tela
       throw e;
     }
   }
@@ -167,7 +195,27 @@ export class Gravador {
     const parada = new Promise<void>((res) => recorder.addEventListener('stop', () => res(), { once: true }));
     recorder.addEventListener('dataavailable', (e) =>
       this.guardarBloco((e as BlobEvent).data, segmento, inicioSegmentoSeg));
+    // parou sem ninguém pedir: recomeça num segmento novo
+    recorder.addEventListener('stop', () => this.recuperarRecorder(recorder));
+    recorder.addEventListener('error', () => this.recuperarRecorder(recorder));
     return { recorder, parada };
+  }
+
+  /** A cada segundo: a captura segue viva? Está na hora de trocar de segmento? */
+  private verificar(): void {
+    if (this._estado !== 'gravando' || this.abrindoP) return;
+    if (this.recorder?.state === 'inactive') { this.recuperarRecorder(this.recorder); return; }
+    if (this.ultimoBlocoEm !== undefined && Date.now() - this.ultimoBlocoEm > SEM_DADOS_MS) {
+      if (this.stream) this.microfoneDesconectado(this.stream);
+      return;
+    }
+    this.verificarRotacao();
+  }
+
+  private recuperarRecorder(recorder: MediaRecorder): void {
+    if (this._estado !== 'gravando' || recorder !== this.recorder || !this.stream) return;
+    if (this.stream.getAudioTracks().every((t) => t.readyState === 'ended')) this.microfoneDesconectado(this.stream);
+    else this.rotacionar(this.acumuladoMs + Date.now() - this.inicioSegmento);
   }
 
   private verificarRotacao(): void {
@@ -194,10 +242,15 @@ export class Gravador {
     this.recorder = novo.recorder;
     this.paradaDoRecorder = Promise.all([antigaParada, novo.parada]).then(() => {});
     this.inicioSegmentoTotalMs = totalMs;
-    try { antigo.stop(); } catch { /* já parado */ }
+    try { if (antigo.state !== 'inactive') antigo.stop(); } catch { /* já parado */ }
+  }
+
+  private entregarBloco(): void {
+    try { if (this.recorder?.state === 'recording') this.recorder.requestData?.(); } catch { /* segue no próximo bloco */ }
   }
 
   private guardarBloco(dados: Blob, segmento: number, inicioSegmentoSeg: number): void {
+    this.ultimoBlocoEm = Date.now();
     if (!dados || dados.size === 0) return;
     this.pendentes.push({ indice: this.proximoIndice++, dados, segmento, inicioSegmentoSeg, fimSeg: this.duracaoSeg });
     this.fila = this.fila.then(() => this.descarregar());
@@ -243,13 +296,56 @@ export class Gravador {
 
   private microfoneDesconectado(stream: MediaStream): void {
     if (this._estado !== 'gravando' || stream !== this.stream) return;
-    this.pausar();
+    this.interromper();
     this.opts.aoEvento('microfone_desconectado');
+    this.religacao = { tentativa: 0 };
+    this.agendarReligacao();
+  }
+
+  private agendarReligacao(): void {
+    const r = this.religacao;
+    if (!r || this.encerrando) return;
+    r.timer = setTimeout(() => void this.religar(), RELIGAR_MS[Math.min(r.tentativa++, RELIGAR_MS.length - 1)]);
+  }
+
+  /** Tenta o mesmo microfone e, se ele sumiu, o padrão do sistema: o importante é não parar de gravar. */
+  private async religar(): Promise<void> {
+    const r = this.religacao;
+    const escolhido = this.deviceId;
+    for (const deviceId of escolhido ? [escolhido, undefined] : [undefined]) {
+      if (this.religacao !== r || this._estado !== 'pausada' || this.encerrando || this.abrindoP) return;
+      this.deviceId = deviceId;
+      try {
+        await this.abrirUnico();
+      } catch {
+        continue;
+      }
+      if (this.religacao === r) this.religacao = undefined;
+      if ((this._estado as EstadoGravador) === 'gravando') this.opts.aoEvento('microfone_reconectado');
+      return;
+    }
+    if (this.religacao !== r) return;
+    this.deviceId = escolhido;
+    this.agendarReligacao();
+  }
+
+  private cancelarReligacao(): void {
+    clearTimeout(this.religacao?.timer);
+    this.religacao = undefined;
+  }
+
+  private avisarMudo(stream: MediaStream, evento: EventoGravador): void {
+    if (this._estado === 'gravando' && stream === this.stream) this.opts.aoEvento(evento);
   }
 
   private tratarVisibilidade(): void {
     if (this._estado !== 'gravando') return;
-    if (document.visibilityState === 'hidden') this.opts.aoEvento('wakelock_perdido');
-    else void this.tela.adquirir();
+    if (document.visibilityState === 'hidden') {
+      this.entregarBloco();
+      this.opts.aoEvento('wakelock_perdido');
+    } else {
+      this.verificar();
+      void this.tela.adquirir();
+    }
   }
 }

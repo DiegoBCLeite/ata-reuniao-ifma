@@ -10,7 +10,7 @@ vi.mock('../../src/storage/db', () => ({
   listarReunioes: mocks.listarReunioes, salvarReuniao: mocks.salvarReuniao, excluirReuniao: mocks.excluirReuniao,
   excluirAudio: mocks.excluirAudio, tamanhoAudio: mocks.tamanhoAudio,
 }));
-vi.mock('../../src/ui/sessaoGravacao', () => ({ obterSessao: mocks.obterSessao }));
+vi.mock('../../src/ui/sessaoGravacao', () => ({ obterSessao: mocks.obterSessao, gravandoEmOutraAba: async () => [] }));
 vi.mock('../../src/export/zipReuniao', () => ({
   exportarReuniao: mocks.exportarReuniao, importarReuniao: mocks.importarReuniao,
   exportarGruposEConfig: mocks.exportarGruposEConfig, importarGruposEConfig: mocks.importarGruposEConfig,

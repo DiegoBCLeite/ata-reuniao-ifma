@@ -37,14 +37,14 @@ describe('PlanoB', () => {
 
     await screen.findByRole('button', { name: 'Copiar pacote' });
     expect(db.salvarReuniao).toHaveBeenCalledWith(expect.objectContaining({ estado: 'transcrita', transcricao }));
-    expect(screen.getByText(/Cole no Claude\.ai e copie a resposta inteira/)).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'ChatGPT' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Copiar pacote' }));
     await waitFor(() => expect(escrever).toHaveBeenCalled());
     expect(escrever.mock.calls[0][0]).toContain('## FALAS NÃO REGISTRADAS');
     expect(escrever.mock.calls[0][0]).toContain('Vamos falar do almoço de sexta.');
 
-    fireEvent.input(screen.getByLabelText('Cole aqui a resposta do Claude'), { target: { value: RESP } });
+    fireEvent.input(screen.getByLabelText('Cole aqui a resposta do assistente'), { target: { value: RESP } });
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }));
     await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/resultado'));
     const salva = db.salvarReuniao.mock.calls.at(-1)![0] as Reuniao;
@@ -65,7 +65,7 @@ describe('PlanoB', () => {
   it('resposta inválida mostra a mensagem e mantém o texto', async () => {
     db.obterReuniao.mockResolvedValue({ ...base(), transcricao, estado: 'transcrita' });
     render(<PlanoB id="r1" />);
-    const caixa = (await screen.findByLabelText('Cole aqui a resposta do Claude')) as HTMLTextAreaElement;
+    const caixa = (await screen.findByLabelText('Cole aqui a resposta do assistente')) as HTMLTextAreaElement;
     fireEvent.input(caixa, { target: { value: '## ENCAMINHAMENTOS\n- a' } });
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }));
     await screen.findByText(/não tem a seção "## DISCUSSÃO"/);
@@ -80,6 +80,16 @@ describe('PlanoB', () => {
     await screen.findByText('Configure a chave da Groq');
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     await screen.findByRole('button', { name: 'Copiar pacote' });
+  });
+});
+
+describe('PlanoB - volta ao Gemini', () => {
+  it('Prefiro que o app redija com o Gemini guarda a escolha e as presenças', async () => {
+    db.obterReuniao.mockResolvedValue({ ...base(), transcricao, estado: 'transcrita', opcaoAta: 'assistente' });
+    render(<PlanoB id="r1" />);
+    fireEvent.click(await screen.findByText('Prefiro que o app redija com o Gemini'));
+    await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/resultado'));
+    expect(db.salvarReuniao.mock.calls.at(-1)![0]).toMatchObject({ opcaoAta: 'gemini', estado: 'conferida', presentes: reuniaoExemplo.ficha.convocados });
   });
 });
 
@@ -98,7 +108,7 @@ describe('PlanoB - revisão final', () => {
     await screen.findByRole('button', { name: 'Copiar pacote' });
     expect(groq.transcreverGroq).not.toHaveBeenCalled();
     expect(screen.queryByText('3. Confira as presenças')).toBeNull();
-    fireEvent.input(screen.getByLabelText('Cole aqui a resposta do Claude'), { target: { value: RESP } });
+    fireEvent.input(screen.getByLabelText('Cole aqui a resposta do assistente'), { target: { value: RESP } });
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }));
     await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/resultado'));
     const salva = db.salvarReuniao.mock.calls.at(-1)![0] as Reuniao;
@@ -114,7 +124,7 @@ describe('PlanoB - revisão final', () => {
     const [primeiro, segundo] = reuniaoExemplo.ficha.convocados;
     fireEvent.click(screen.getByLabelText(`${segundo.nome} — presente`));
     fireEvent.input(await screen.findByLabelText(`Motivo da ausência de ${segundo.nome}`), { target: { value: 'Licença' } });
-    fireEvent.input(screen.getByLabelText('Cole aqui a resposta do Claude'), { target: { value: RESP } });
+    fireEvent.input(screen.getByLabelText('Cole aqui a resposta do assistente'), { target: { value: RESP } });
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }));
     await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/resultado'));
     const salva = db.salvarReuniao.mock.calls.at(-1)![0] as Reuniao;
@@ -135,7 +145,7 @@ describe('PlanoB - revisão final', () => {
     db.obterReuniao.mockResolvedValue({ ...base(), transcricao, estado: 'redigida', ataHtmlEditada: '<p>minha</p>' });
     const conf = vi.spyOn(window, 'confirm').mockReturnValue(false);
     render(<PlanoB id="r1" />);
-    fireEvent.input(await screen.findByLabelText('Cole aqui a resposta do Claude'), { target: { value: RESP } });
+    fireEvent.input(await screen.findByLabelText('Cole aqui a resposta do assistente'), { target: { value: RESP } });
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta resposta' }));
     await waitFor(() => expect(conf).toHaveBeenCalled());
     expect(db.salvarReuniao).not.toHaveBeenCalled();

@@ -9,6 +9,11 @@ export function navegar(caminho: string): void {
   window.location.hash = '#' + caminho;
 }
 
+/** Troca a página atual sem deixá-la no histórico (o botão voltar não cai num desvio). */
+export function substituir(caminho: string): void {
+  window.location.replace('#' + caminho);
+}
+
 export function useCaminho(): string {
   const [caminho, setCaminho] = useState(caminhoAtual());
   useEffect(() => {

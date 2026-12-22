@@ -27,7 +27,7 @@ export function PresencasSemFalantes({ reuniao }: { reuniao: Reuniao }) {
         <MarcarPresencas convocados={reuniao.ficha.convocados} marcas={marcas} aoMudar={setMarcas} />
       </section>
       <button type="button" class="primario" onClick={gerar}>Gerar ata</button>
-      <p><a href={`#/reuniao/${reuniao.id}/planob`}>Usar o Claude.ai (Plano B)</a></p>
+      <p><a href={`#/reuniao/${reuniao.id}/planob`}>Construir a ata em outro assistente</a></p>
     </main>
   );
 }

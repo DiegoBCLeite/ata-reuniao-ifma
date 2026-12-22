@@ -1,4 +1,5 @@
-import { instrucoesRedacao, formatarTranscricao } from './prompts';
+import { conferirCitacoes } from './citacoes';
+import { instrucoesRedacao, formatarTranscricao, semFalantes } from './prompts';
 import { marcarConferir } from './redigir';
 import type { DadosConselho, NaoRegistrada, Rascunho, Reuniao, Transcricao } from '../domain/types';
 import { ehConselho, normalizarConselho } from '../ata/conselho';
@@ -54,12 +55,15 @@ export function montarPacoteClaude(r: Reuniao): string {
     falantes: r.transcricao.falantes.map((f) =>
       f.id === '?' && !f.nomeConfirmado && !f.nomeSugerido ? { ...f, nomeConfirmado: SEM_NOME } : f),
   };
+  const semNomes = semFalantes(r.transcricao);
   return `${instrucoesRedacao(r.ficha)}
 
 ATENÇÃO: nesta conversa, ignore a seção "SAÍDA (JSON)" acima e responda no formato Markdown descrito em "FORMATO DA RESPOSTA" abaixo, em vez de JSON.
 
 IDENTIFICAÇÃO DOS FALANTES
-A transcrição abaixo não identifica quem fala (aparece "${SEM_NOME}"). Infira o falante pelo contexto: apresentações, passagem de palavra pelo nome, funções e a lista de convocados. Se não tiver certeza de quem falou, use uma forma genérica como "um docente" ou "um participante"; não adivinhe.
+${semNomes ? `A transcrição abaixo não identifica quem fala (aparece "${SEM_NOME}"). Infira o falante pelo contexto: apresentações, passagem de palavra pelo nome, funções e a lista de presentes; escreva [conferir] logo após o nome de cada pessoa a quem você atribuiu uma fala por dedução. Se não tiver certeza de quem falou, use uma forma genérica como "um docente" ou "um participante"; não adivinhe.
+Presentes (marcados pelo usuário): ${r.presentes.length ? r.presentes.map((p) => `${p.nome} – ${p.funcao}`).join('; ') : '(não informados)'}`
+    : 'A transcrição abaixo já traz, em cada linha, o nome de quem fala: atribua cada fala exatamente a esse nome.'}
 
 FORMATO DA RESPOSTA
 Responda com Markdown contendo exatamente estas três seções${ehConselho(r.ficha) ? " (mais as duas de quadros descritas no final)" : ""}, nesta ordem, sem texto antes ou depois:
@@ -167,12 +171,12 @@ function lerNaoRegistrada(linha: string): NaoRegistrada {
 export function interpretarRespostaClaude(txt: string, transcricao?: Transcricao): Rascunho {
   const s = dividirSecoes(txt);
   for (const nome of SECOES) {
-    if (s[nome] === undefined) throw new ErroFormato(`A resposta não tem a seção "## ${nome}". Copie a resposta inteira do Claude.`);
+    if (s[nome] === undefined) throw new ErroFormato(`A resposta não tem a seção "## ${nome}". Copie a resposta inteira do assistente.`);
   }
   const corpoNr = s['FALAS NÃO REGISTRADAS']!;
   const nr = ehNenhum(corpoNr) ? [] : itens(corpoNr).map(lerNaoRegistrada);
   const rascunho: Rascunho = {
-    discussao: s['DISCUSSÃO']!,
+    discussao: transcricao ? conferirCitacoes(s['DISCUSSÃO']!, transcricao) : s['DISCUSSÃO']!,
     encaminhamentos: itens(s['ENCAMINHAMENTOS']!),
     naoRegistradas: transcricao ? marcarConferir(nr, transcricao) : nr,
   };

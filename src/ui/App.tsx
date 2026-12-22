@@ -7,11 +7,12 @@ import { Home, TOPICOS } from './Home';
 import { PlanoB } from './PlanoB';
 import { Processamento } from './Processamento';
 import { Resultado } from './Resultado';
+import { BarraGravacao } from './componentes/BarraGravacao';
 import { Icone, SimboloIF, type NomeIcone } from './componentes/Icone';
 import { navegar, useCaminho } from './router';
 
 const ETAPA: Record<string, string> = {
-  gravar: 'Gravação', processar: 'Transcrição', planob: 'Plano B', resultado: 'Resultado',
+  gravar: 'Gravação', processar: 'Transcrição', planob: 'Ata em outro assistente', resultado: 'Resultado',
 };
 
 function nomeDoCaminho(caminho: string): string {
@@ -86,6 +87,7 @@ export function App() {
       <Trilho caminho={caminho} />
       <aside class="principal" aria-label="Início"><Home /></aside>
       <section class="painel" aria-label={nomeDoCaminho(caminho)}>
+        <BarraGravacao caminho={caminho} />
         {!naInicio && (
           <nav class="trilha" aria-label="Você está em">
             <a href="#/" class="trilha-voltar"><Icone nome="voltar" class="icone" />Início</a>

@@ -47,6 +47,6 @@ describe('PresencasSemFalantes', () => {
 
   it('link do Plano B', () => {
     render(<PresencasSemFalantes reuniao={base()} />);
-    expect(screen.getByText('Usar o Claude.ai (Plano B)').getAttribute('href')).toBe('#/reuniao/r1/planob');
+    expect(screen.getByText('Construir a ata em outro assistente').getAttribute('href')).toBe('#/reuniao/r1/planob');
   });
 });

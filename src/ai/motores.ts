@@ -14,8 +14,8 @@ export const NOME_OPCAO: Record<OpcaoTranscricao, string> = { gemini: 'Gemini', 
 export function motorDe(o: OpcaoTranscricao): Motor {
   switch (o) {
     case 'gemini': return (r, cfg, progresso, salvar, sinal) => transcreverReuniao(r, cfg, progresso, salvar, sinal);
-    // a Groq não retoma por trecho: é rápida o bastante para refazer
-    case 'groq': return (r, cfg, progresso, _salvar, sinal) => transcreverGroq(r, cfg, progresso, { sinal });
+    case 'groq': return (r, cfg, progresso, salvar, sinal) =>
+      transcreverGroq(r, cfg, progresso, { sinal, aoSalvarParcial: salvar, aguardarCota: true });
     case 'local': return (r, cfg, progresso, salvar, sinal) => transcreverLocal(r, cfg, progresso, salvar, sinal);
   }
 }

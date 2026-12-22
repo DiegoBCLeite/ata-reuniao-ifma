@@ -9,6 +9,13 @@ const ROTULO: Record<OpcaoTranscricao, string> = {
   local: 'Neste computador — grátis, não identifica quem fala',
 };
 
+/** Limites gratuitos publicados pelos serviços, consultados em 22/12/2026 (ai.google.dev e console.groq.com, "Rate limits"). */
+const LIMITE: Record<OpcaoTranscricao, string> = {
+  gemini: 'Cota gratuita da sua chave. Reuniões de 1 hora ou mais podem atingir o limite por minuto: o app espera e continua.',
+  groq: 'Cota gratuita: 30 min de áudio por hora e 2 h por dia. Reuniões maiores são feitas em partes, com o app aberto.',
+  local: 'Sem cota e sem enviar o áudio para fora. Leva cerca de 20 min por hora de reunião.',
+};
+
 /** Texto de orientação quando falta a chave da opção; undefined se a opção pode ser usada. */
 export function faltaChave(o: OpcaoTranscricao, cfg: Config): string | undefined {
   if (o === 'gemini' && !cfg.geminiKey) return 'Configure a chave do Gemini em Configuração.';
@@ -37,7 +44,7 @@ export function EscolhaTranscricao({ cfg, valor, aoMudar, rotulo = 'Como transcr
       {opcoes.map((o) => (
         <label class="marcar" key={o}>
           <input type="radio" name="opcao-transcricao" value={o} checked={valor === o} onChange={() => aoMudar(o)} />
-          {ROTULO[o]}
+          <span>{ROTULO[o]}<br /><small class="dica">{LIMITE[o]}</small></span>
         </label>
       ))}
       {dica && <p class="dica">{dica}</p>}

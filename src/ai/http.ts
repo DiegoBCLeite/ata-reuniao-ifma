@@ -6,7 +6,9 @@ const com = (p: Provedor) => `com ${artigo(p)} ${p}`;
 
 export class ErroCota extends Error {
   constructor(public readonly provedor: Provedor = 'Gemini',
-    mensagem = `Cota ${de(provedor)} esgotada ou limite de requisições atingido.`) {
+    mensagem = `Cota ${de(provedor)} esgotada ou limite de requisições atingido.`,
+    /** 'dia': só volta no dia seguinte. `esperaMs`: em quanto tempo o serviço disse que libera. */
+    public readonly limite: { dia?: boolean; esperaMs?: number } = {}) {
     super(mensagem);
     this.name = 'ErroCota';
   }
@@ -65,7 +67,17 @@ function retryAfterMs(r: Response): number | undefined {
   const v = r.headers.get('Retry-After');
   if (!v) return undefined;
   const s = Number(v);
-  return Number.isFinite(s) && s >= 0 ? Math.min(s * 1000, RETRY_AFTER_MAX_MS) : undefined;
+  return Number.isFinite(s) && s >= 0 ? s * 1000 : undefined;
+}
+
+/** Lê no erro 429 qual limite estourou: o do dia (não adianta insistir) ou um curto, e quanto falta. */
+async function limiteDaCota(r: Response): Promise<{ dia?: boolean; esperaMs?: number }> {
+  let corpo = '';
+  try { corpo = await r.clone().text(); } catch { /* sem corpo */ }
+  const dia = /per_?\s?day/i.test(corpo);
+  const delay = corpo.match(/"retryDelay"\s*:\s*"([\d.]+)s"/);
+  const esperaMs = retryAfterMs(r) ?? (delay ? Number(delay[1]) * 1000 : undefined);
+  return { ...(dia ? { dia } : {}), ...(esperaMs !== undefined ? { esperaMs } : {}) };
 }
 
 function erroCancelado(sinal: AbortSignal): Error {
@@ -84,7 +96,7 @@ function sinalDaTentativa(sinal: AbortSignal | undefined, timeoutMs: number): { 
 }
 
 /** A espera entre tentativas termina na hora se o chamador cancelar. */
-function esperarOuCancelar(espera: Promise<void>, sinal?: AbortSignal): Promise<void> {
+export function esperarOuCancelar(espera: Promise<void>, sinal?: AbortSignal): Promise<void> {
   if (!sinal) return espera;
   return new Promise<void>((res, rej) => {
     const cancelar = () => rej(erroCancelado(sinal));
@@ -120,14 +132,20 @@ export async function fetchComRetry(url: string, init?: RequestInit, opts: Opcoe
 
     if (resposta && resposta.status !== 429 && resposta.status < 500) return resposta;
 
+    const cota = resposta?.status === 429 ? await limiteDaCota(resposta) : undefined;
+    // cota do dia, ou espera longa pedida pelo serviço: insistir agora só gastaria requisições
+    if (cota && (cota.dia || (cota.esperaMs ?? 0) > RETRY_AFTER_MAX_MS)) throw new ErroCota(provedor, undefined, cota);
+
     const limite = resposta && resposta.status >= 500 ? tentativasServidor : tentativasCota;
     if (n >= limite) {
       if (!resposta) throw new ErroConexao(provedor, erroRede);
-      if (resposta.status === 429) throw new ErroCota(provedor);
+      if (resposta.status === 429) throw new ErroCota(provedor, undefined, cota);
       throw new ErroHttp(provedor, resposta.status,
         `O servidor ${de(provedor)} está sobrecarregado no momento (erro ${resposta.status}). Espere alguns minutos e toque em Tentar de novo.`);
     }
-    const espera = (resposta && retryAfterMs(resposta)) ?? Math.min(baseMs * 2 ** n, RETRY_AFTER_MAX_MS);
+    // os limites curtos são contados por minuto: as três esperas da cota somam mais de um minuto
+    const padrao = cota ? baseMs * [2.5, 10, 30][Math.min(n, 2)] : baseMs * 2 ** n;
+    const espera = Math.min(cota?.esperaMs ?? (resposta && retryAfterMs(resposta)) ?? padrao, RETRY_AFTER_MAX_MS);
     await esperarOuCancelar(esperar(espera), sinal);
   }
 }

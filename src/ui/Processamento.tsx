@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { NOME_OPCAO } from '../ai/motores';
 import { semFalantes } from '../ai/prompts';
-import type { Config, ModeloLocal, OpcaoTranscricao, Reuniao } from '../domain/types';
+import type { Config, ModeloLocal, OpcaoAta, OpcaoTranscricao, Reuniao } from '../domain/types';
 import { aoMudarFila, cancelar, dispensar, enfileirar, tentarDeNovo, trocarOpcao, type VistaItem } from '../fila/fila';
-import { obterConfig, obterReuniao } from '../storage/db';
+import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
 import { ConferenciaFalantes } from './ConferenciaFalantes';
 import { PresencasSemFalantes } from './PresencasSemFalantes';
+import { EscolhaAta, ataPadrao } from './componentes/EscolhaAta';
 import { EscolhaTranscricao, comConfirmacao, faltaChave } from './componentes/EscolhaTranscricao';
-import { navegar } from './router';
 import { Progresso } from './componentes/Progresso';
 
 type Fase =
@@ -24,6 +24,7 @@ export function Processamento({ id }: { id: string }) {
   const [item, setItem] = useState<VistaItem | undefined>();
   const [filaLida, setFilaLida] = useState(false);
   const [opcao, setOpcao] = useState<OpcaoTranscricao>('gemini');
+  const [ata, setAta] = useState<OpcaoAta>('gemini');
   const [trocando, setTrocando] = useState(false);
   const vivo = useRef(true);
   useEffect(() => () => { vivo.current = false; }, []);
@@ -45,6 +46,7 @@ export function Processamento({ id }: { id: string }) {
       const cfg = await obterConfig();
       if (!ativo) return;
       setOpcao(cfg.transcricaoPadrao ?? 'gemini');
+      setAta(r.opcaoAta ?? ataPadrao(cfg));
       mudar({ tipo: 'fila', cfg });
       parar = aoMudarFila((itens) => {
         if (!ativo) return;
@@ -68,14 +70,19 @@ export function Processamento({ id }: { id: string }) {
   if (!filaLida) return <p>Carregando…</p>;
 
   const { cfg } = fase;
-  const irPlanoB = () => navegar(`/reuniao/${id}/planob`);
   type Acao = (id: string, o: OpcaoTranscricao, autorizado?: ModeloLocal) => Promise<void>;
   const transcrever = async (o: OpcaoTranscricao, acao: Acao) => {
-    if (await comConfirmacao(o, cfg, (a) => (a ? acao(id, o, a) : acao(id, o)))) setTrocando(false);
+    const agir = async (a?: ModeloLocal) => {
+      const r = await obterReuniao(id); // antes de entrar na fila: ela relê e salva a mesma reunião
+      if (r && r.opcaoAta !== ata) await salvarReuniao({ ...r, opcaoAta: ata });
+      await (a ? acao(id, o, a) : acao(id, o));
+    };
+    if (await comConfirmacao(o, cfg, agir)) setTrocando(false);
   };
   const escolha = (botao: string, acao: Acao) => (
     <>
       <EscolhaTranscricao cfg={cfg} valor={opcao} aoMudar={setOpcao} />
+      <EscolhaAta cfg={cfg} valor={ata} aoMudar={setAta} />
       <button type="button" class="primario" disabled={!!faltaChave(opcao, cfg)} onClick={() => transcrever(opcao, acao)}>{botao}</button>
     </>
   );
@@ -83,10 +90,10 @@ export function Processamento({ id }: { id: string }) {
   if (!item) {
     return (
       <main>
-        <h1>Transcrever a reunião</h1>
+        <h1>Transcrição e ata</h1>
+        <p class="dica">O áudio está salvo neste aparelho. Escolha como transcrever e como construir a ata; nada é enviado antes disso.</p>
         {escolha('Transcrever', enfileirar)}
         <p class="dica">A transcrição roda em segundo plano: você pode sair desta tela ou gravar outra reunião.</p>
-        <p><button type="button" class="secundario" onClick={irPlanoB}>Usar plano B</button></p>
       </main>
     );
   }
@@ -99,7 +106,6 @@ export function Processamento({ id }: { id: string }) {
         <div>
           <button type="button" class="primario" onClick={() => void comConfirmacao(item.opcao, cfg, (a) => (a ? tentarDeNovo(id, a) : tentarDeNovo(id)))}>Tentar de novo</button>
           <button type="button" class="secundario" onClick={() => { setOpcao(item.opcao); setTrocando(true); }}>Trocar opção</button>
-          <button type="button" class="secundario" onClick={irPlanoB}>Usar plano B</button>
         </div>
         {trocando && <section class="cartao">{escolha('Usar esta opção', trocarOpcao)}</section>}
         <p><a href="#/config">Abrir configurações</a></p>

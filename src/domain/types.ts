@@ -19,6 +19,8 @@ export type Ficha = {
   conselho?: DadosConselho;
 };
 export type OpcaoTranscricao = 'gemini' | 'groq' | 'local';
+/** Quem redige a ata: o Gemini pelo app (gasta a cota da chave) ou outro assistente, copiando e colando. */
+export type OpcaoAta = 'gemini' | 'assistente';
 export type ModeloLocal = 'turbo-leve' | 'turbo';
 export type Segmento = { id: string; inicio: number; fim: number; falanteId: string; texto: string }; // segundos
 export type Falante = { id: string; nomeSugerido?: string; confianca: 'alta' | 'media' | 'baixa'; nomeConfirmado?: string };
@@ -33,6 +35,8 @@ export type EstadoReuniao = 'ficha' | 'gravando' | 'pausada' | 'gravada' | 'tran
 export type Reuniao = { id: string; criadaEm: number; estado: EstadoReuniao; ficha: Ficha;
   presentes: Pessoa[]; ausentes: Ausente[]; transcricao?: Transcricao; rascunho?: Rascunho;
   ataHtmlEditada?: string; marcacoes: number[]; duracaoSeg: number;
+  /** Escolhida ao fim da gravação; ausente = perguntar antes de redigir. */
+  opcaoAta?: OpcaoAta;
   /** A conferência de falantes mudou depois que a ata foi redigida: o texto precisa ser regenerado. */
   falantesAlterados?: boolean;
   /** Carimbo (ms) da última alteração, usado pela sincronização. */

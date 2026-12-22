@@ -41,6 +41,12 @@ describe('montarPacoteClaude', () => {
     expect(p).toContain('um docente');
     expect(p).toContain('Markdown');
   });
+  it('com a transcrição do Gemini, manda usar os nomes que já estão nela', () => {
+    const g = montarPacoteClaude({ ...reuniao, transcricao: { ...reuniao.transcricao!, origem: 'gemini', falantes: [{ id: '?', confianca: 'alta', nomeConfirmado: 'Ana Lima' }] } });
+    expect(g).toContain('[01:05] Ana Lima: Vamos');
+    expect(g).toContain('já traz, em cada linha, o nome de quem fala');
+    expect(g).not.toContain('Infira o falante');
+  });
   it('sem transcrição: erro', () => {
     expect(() => montarPacoteClaude({ ...reuniao, transcricao: undefined })).toThrow('transcrição');
   });
@@ -95,7 +101,7 @@ describe('interpretarRespostaClaude', () => {
   });
   it('sem a seção DISCUSSÃO: ErroFormato amigável', () => {
     expect(() => interpretarRespostaClaude('## ENCAMINHAMENTOS\n- a')).toThrow(ErroFormato);
-    expect(() => interpretarRespostaClaude('## ENCAMINHAMENTOS\n- a')).toThrow('A resposta não tem a seção "## DISCUSSÃO". Copie a resposta inteira do Claude.');
+    expect(() => interpretarRespostaClaude('## ENCAMINHAMENTOS\n- a')).toThrow('A resposta não tem a seção "## DISCUSSÃO". Copie a resposta inteira do assistente.');
     expect(() => interpretarRespostaClaude('')).toThrow(ErroFormato);
   });
   it('sem as demais seções: ErroFormato', () => {

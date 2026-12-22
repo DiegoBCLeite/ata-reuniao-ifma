@@ -4,7 +4,7 @@ import { ehCancelamento } from '../ai/http';
 import { ErroFormato, interpretarRespostaClaude, montarPacoteClaude } from '../ai/pacoteClaude';
 import { semFalantes } from '../ai/prompts';
 import type { Ausente, Pessoa, Reuniao } from '../domain/types';
-import { obterConfig, obterReuniao, salvarReuniao } from '../storage/db';
+import { obterConfig, obterReuniao, salvarParcial, salvarReuniao } from '../storage/db';
 import { textoErroIA } from './componentes/ErroIA';
 import { MarcarPresencas, marcasIniciais, presencasDeMarcas, type Marca } from './componentes/MarcarPresencas';
 import { CONFIRMA_DESCARTE } from './resultadoUtil';
@@ -43,7 +43,9 @@ export function PlanoB({ id }: { id: string }) {
       mudar({ tipo: 'rodando', etapa: 'Preparando…', pct: 0 });
       try {
         const cfg = await obterConfig();
-        const t = await transcreverGroq(r, cfg, (etapa, pct) => mudar({ tipo: 'rodando', etapa, pct }), { sinal: controle.signal });
+        const t = await transcreverGroq(r, cfg, (etapa, pct) => mudar({ tipo: 'rodando', etapa, pct }), {
+          sinal: controle.signal, aguardarCota: true, aoSalvarParcial: async (p) => { await salvarParcial(id, p); },
+        });
         if (cancelado) return;
         const agora = await obterReuniao(id); // relê: não sobrescreve uma transcrição que chegou nesse meio-tempo
         if (!agora) return mudar({ tipo: 'inexistente' });
@@ -65,7 +67,7 @@ export function PlanoB({ id }: { id: string }) {
     const mensagem = fase.erro instanceof Error ? fase.erro.message : String(fase.erro);
     return (
       <main>
-        <h1>Plano B</h1>
+        <h1>Transcrever com a Groq</h1>
         <p class="erros" role="alert">{textoErroIA(fase.erro, 'Groq')}</p>
         {mensagem && <p class="dica">{mensagem}</p>}
         <button type="button" class="primario" onClick={() => setTentativa((n) => n + 1)}>Tentar de novo</button>
@@ -76,7 +78,7 @@ export function PlanoB({ id }: { id: string }) {
   if (fase.tipo === 'rodando') {
     return (
       <main>
-        <h1>Plano B: transcrevendo com a Groq</h1>
+        <h1>Transcrevendo com a Groq</h1>
         <div class="cartao cartao-progresso"><Progresso pct={fase.pct} rotulo={fase.etapa} /></div>
       </main>
     );
@@ -99,6 +101,12 @@ export function PlanoB({ id }: { id: string }) {
     if (manterPresencas) return { presentes: reuniao.presentes, ausentes: reuniao.ausentes };
     return presencasDeMarcas(reuniao.ficha.convocados, marcas);
   };
+  const redigirNoApp = async () => {
+    const semConferir = !semFalantes(reuniao.transcricao!) && !presencasConfirmadas(reuniao);
+    // vozes do Gemini ainda sem nome: a conferência vem antes da redação
+    await salvarReuniao({ ...reuniao, opcaoAta: 'gemini', ...(semConferir ? {} : { ...presencas(), estado: 'conferida' }) });
+    navegar(`/reuniao/${id}/${semConferir ? 'processar' : 'resultado'}`);
+  };
   const usar = async () => {
     try {
       const rascunho = interpretarRespostaClaude(resposta, reuniao.transcricao);
@@ -113,7 +121,7 @@ export function PlanoB({ id }: { id: string }) {
 
   return (
     <main>
-      <h1>Plano B: Groq e Claude</h1>
+      <h1>Construir a ata com outro assistente</h1>
       <section class="cartao">
         <h2>1. Transcrição pronta</h2>
         <p class="ok">{daGroq ? 'A Groq transcreveu o áudio (sem identificar quem fala).'
@@ -125,7 +133,13 @@ export function PlanoB({ id }: { id: string }) {
         <h2>2. Copie o pacote</h2>
         <button type="button" class="primario" onClick={copiar}>Copiar pacote</button>
         {copiado && <p class="ok" role="status">Pacote copiado.</p>}
-        <p class="dica">Cole no Claude.ai e copie a resposta inteira.</p>
+        <p>
+          Abra <a href="https://claude.ai/new" target="_blank" rel="noopener noreferrer">Claude</a>,{' '}
+          <a href="https://chatgpt.com" target="_blank" rel="noopener noreferrer">ChatGPT</a> ou{' '}
+          <a href="https://gemini.google.com/app" target="_blank" rel="noopener noreferrer">Gemini</a>, cole o pacote e copie a
+          resposta inteira.
+        </p>
+        <p class="dica">O pacote leva a transcrição completa: evite isso em reuniões com dados sensíveis de estudantes ou servidores.</p>
       </section>
       {!manterPresencas && reuniao.ficha.convocados.length > 0 && (
         <section class="cartao">
@@ -137,12 +151,13 @@ export function PlanoB({ id }: { id: string }) {
       <section class="cartao">
         <h2>{!manterPresencas && reuniao.ficha.convocados.length > 0 ? '4' : '3'}. Cole a resposta</h2>
         <label>
-          Cole aqui a resposta do Claude
+          Cole aqui a resposta do assistente
           <textarea rows={12} value={resposta} onInput={(e) => { setResposta((e.target as HTMLTextAreaElement).value); setErroResposta(''); }} />
         </label>
         {erroResposta && <p class="erros" role="alert">{erroResposta}</p>}
         <button type="button" class="primario" disabled={!resposta.trim()} onClick={usar}>Usar esta resposta</button>
       </section>
+      {!reuniao.rascunho && <p><button type="button" class="secundario" onClick={redigirNoApp}>Prefiro que o app redija com o Gemini</button></p>}
     </main>
   );
 }

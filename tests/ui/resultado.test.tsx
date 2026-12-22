@@ -27,7 +27,7 @@ const pronta = (extra: Partial<Reuniao> = {}): Reuniao => ({
   ...reuniaoExemplo, id: 'r1', estado: 'redigida', rascunho: rasc(),
   transcricao: { origem: 'gemini', falantes: [], segmentos: [] }, ...extra,
 });
-const conferida = (): Reuniao => pronta({ estado: 'conferida', rascunho: undefined });
+const conferida = (): Reuniao => pronta({ estado: 'conferida', rascunho: undefined, opcaoAta: 'gemini' });
 
 const CONFIRMA = 'Isso descarta as edições manuais da ata. Continuar?';
 let escreverTexto: ReturnType<typeof vi.fn>;
@@ -70,7 +70,7 @@ describe('Resultado: redação automática', () => {
     render(<Resultado id="r1" />);
     await screen.findByText('A cota do Gemini acabou ou o limite de requisições foi atingido. Espere alguns minutos e tente de novo.');
     expect(screen.getByText(/Cota do Gemini esgotada/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Usar plano B' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Usar outro assistente' }));
     expect(window.location.hash).toBe('#/reuniao/r1/planob');
     fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }));
     await screen.findByRole('button', { name: 'Copiar para o SUAP' });
@@ -83,7 +83,27 @@ describe('Resultado: redação automática', () => {
     render(<Resultado id="r1" />);
     await screen.findByText(/Configure a chave do Gemini/);
     expect(screen.getByRole('link', { name: /configura/i }).getAttribute('href')).toBe('#/config');
-    expect(screen.getByRole('button', { name: 'Usar plano B' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Usar outro assistente' })).toBeTruthy();
+    expect(ia.redigirAta).not.toHaveBeenCalled();
+  });
+
+  it('sem escolha guardada, pergunta antes de gastar a cota', async () => {
+    let guardada: Reuniao = { ...conferida(), opcaoAta: undefined };
+    db.obterReuniao.mockImplementation(async () => guardada);
+    db.salvarReuniao.mockImplementation(async (r: Reuniao) => { guardada = r; });
+    ia.redigirAta.mockResolvedValue(rasc());
+    render(<Resultado id="r1" />);
+    const botao = await screen.findByRole('button', { name: 'Construir a ata' });
+    expect(ia.redigirAta).not.toHaveBeenCalled();
+    fireEvent.click(botao);
+    await screen.findByRole('button', { name: 'Copiar para o SUAP' });
+    expect(ia.redigirAta).toHaveBeenCalledTimes(1);
+  });
+
+  it('escolhido outro assistente: abre a tela de copiar e colar, sem chamar o Gemini', async () => {
+    db.obterReuniao.mockResolvedValue({ ...conferida(), opcaoAta: 'assistente' });
+    render(<Resultado id="r1" />);
+    await waitFor(() => expect(window.location.hash).toBe('#/reuniao/r1/planob'));
     expect(ia.redigirAta).not.toHaveBeenCalled();
   });
 
